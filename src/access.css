@@ -122,6 +122,22 @@
 .more-access .link.center {
   font-size: 0.95rem;
 }
+.login-body .signup-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  margin: 14px 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.signup-terms a {
+  color: var(--leaf);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .login-body .fine,
 .legal .fine {
   font-size: 0.855rem;

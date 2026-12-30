@@ -1,3 +1,4 @@
+import { privacyVersion } from "../src/legalVersion.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
   now,
@@ -21,7 +22,7 @@ const jwks = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs"),
 );
 const signedOut = cookie(loginCookie, "", 0);
-export const privacyVersion = "2026-12-30";
+export { privacyVersion };
 type Profile = {
   issuer: "google" | "firebase";
   subject: string;
@@ -62,6 +63,8 @@ export async function startSession(
   env: Env,
   profile: Profile,
   request: Request,
+  acceptedAt?: number,
+  pendingKey?: string,
 ) {
   const db = env.CONTAS,
     at = now(),
@@ -93,6 +96,16 @@ export async function startSession(
     );
   const previous = await digest(getCookie(request, loginCookie));
   await db.batch([
+    ...(acceptedAt !== undefined
+      ? [db.prepare(
+          `INSERT INTO eventos_conta(id,usuario_id,criado_em,tipo,versao)
+           SELECT ?,?,?,'consentimento',?
+           WHERE NOT EXISTS (SELECT 1 FROM eventos_conta WHERE usuario_id=? AND tipo='consentimento' AND versao=?)`,
+        ).bind(crypto.randomUUID(), row.id, acceptedAt, privacyVersion, row.id, privacyVersion)]
+      : []),
+    ...(pendingKey
+      ? [db.prepare("DELETE FROM aceites_pendentes WHERE identidade=?").bind(pendingKey)]
+      : []),
     db.prepare("DELETE FROM sessoes WHERE resumo=?").bind(previous),
     db
       .prepare(
@@ -131,12 +144,33 @@ export async function logout(env: Env, request: Request, all: boolean) {
   }
   return json({ ok: true }, 200, { "Set-Cookie": signedOut });
 }
-export async function googleStart(env: Env) {
+// Só consultar conflitos depois de o provedor confirmar a identidade.
+async function knownUser(env: Env, issuer: Profile["issuer"], subject: string, address: string) {
+  const email = emailOf(address);
+  const row = await env.CONTAS.prepare(
+    "SELECT provedor,sujeito,email,suspenso_em FROM usuarios WHERE (provedor=? AND sujeito=?) OR email=?",
+  ).bind(issuer, subject, email).first<{
+    provedor: string; sujeito: string; email: string; suspenso_em: number | null;
+  }>();
+  if (!row) return false;
+  if (row.provedor !== issuer || row.sujeito !== subject || row.email !== email || row.suspenso_em !== null)
+    throw new HttpError(409, "Acesso indisponível. Use o mesmo método de entrada do primeiro cadastro.");
+  return true;
+}
+
+function checkTerms(version: unknown) {
+  if (version !== privacyVersion)
+    throw new HttpError(400, "Confira os termos e a política de privacidade atuais antes de criar a conta.");
+}
+
+export async function googleStart(env: Env, version?: unknown) {
+  if (version !== undefined) checkTerms(version);
   const clientId = env.GOOGLE_CLIENT_ID?.trim(),
     clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret)
     throw new HttpError(503, "Login com Google indisponível.");
-  const state = random(),
+  const at = now(),
+    state = random(),
     verifier = random(),
     nonce = random();
   const query = new URLSearchParams({
@@ -151,12 +185,14 @@ export async function googleStart(env: Env) {
     prompt: "select_account",
   });
   await env.CONTAS.prepare(
-    "INSERT INTO desafios_google(resumo,navegador,expira_em) VALUES(?,?,?)",
+    "INSERT INTO desafios_google(resumo,navegador,expira_em,termos_versao,aceito_em) VALUES(?,?,?,?,?)",
   )
     .bind(
       await digest(state),
       await digest(verifier + "." + nonce),
-      now() + 600,
+      at + 600,
+      version === privacyVersion ? privacyVersion : null,
+      version === privacyVersion ? at : null,
     )
     .run();
   return json(
@@ -181,10 +217,10 @@ export async function googleCallback(env: Env, request: Request) {
   )
     return fail("sessao");
   const used = await env.CONTAS.prepare(
-    "DELETE FROM desafios_google WHERE resumo=? AND navegador=? AND expira_em>? RETURNING resumo",
+    "DELETE FROM desafios_google WHERE resumo=? AND navegador=? AND expira_em>? RETURNING termos_versao,aceito_em",
   )
     .bind(await digest(state), await digest(browser), now())
-    .first();
+    .first<{ termos_versao: string | null; aceito_em: number | null }>();
   if (!used) return fail("sessao");
   if (!code || query.has("error")) return fail("cancelado");
   const [verifier, nonce] = browser.split(".");
@@ -237,6 +273,9 @@ export async function googleCallback(env: Env, request: Request) {
       });
       return fail("google");
     }
+    const known = await knownUser(env, "google", payload.sub, payload.email);
+    if (!known && (used.termos_versao !== privacyVersion || used.aceito_em === null))
+      return redirect("/criar-conta?falha=aceite", [clearGoogle]);
     const session = await startSession(
       env,
       {
@@ -246,6 +285,7 @@ export async function googleCallback(env: Env, request: Request) {
         name: typeof payload.name === "string" ? payload.name : "",
       },
       request,
+      known ? undefined : used.aceito_em ?? undefined,
     );
     return redirect("/painel", [clearGoogle, session]);
   } catch (error) {
@@ -337,6 +377,7 @@ export async function emailAction(
   const email = emailOf(fields.email);
   const password = typeof fields.password === "string" ? fields.password : "";
   const confirmation = { ok: true, action: "confirmar" };
+  if (kind === "criar") checkTerms(fields.termosVersao);
   await rate(env, "email", email, 12, 900);
   if (
     kind !== "entrar" &&
@@ -390,6 +431,12 @@ export async function emailAction(
     subject = result.data?.localId;
   if (!token || !subject) throw serviceError();
   if (create || kind === "reenviar") {
+    if (create) {
+      const at = now();
+      await env.CONTAS.prepare(
+        "INSERT INTO aceites_pendentes(identidade,versao,aceito_em,expira_em) VALUES(?,?,?,?)",
+      ).bind(await digest(subject), privacyVersion, at, at + 7 * 86400).run();
+    }
     const sent = await firebase(env, "sendOobCode", {
       requestType: "VERIFY_EMAIL",
       idToken: token,
@@ -412,10 +459,23 @@ export async function emailAction(
       403,
       "Confirme o link enviado para seu e-mail antes de entrar.",
     );
+  let acceptedAt: number | undefined;
+  let pendingKey: string | undefined;
+  if (!(await knownUser(env, "firebase", subject, email))) {
+    pendingKey = await digest(subject);
+    const receipt = await env.CONTAS.prepare(
+      "SELECT aceito_em FROM aceites_pendentes WHERE identidade=? AND versao=? AND expira_em>?",
+    ).bind(pendingKey, privacyVersion, now()).first<{ aceito_em: number }>();
+    if (!receipt && fields.termosVersao !== privacyVersion)
+      return json({ ok: true, action: "aceite" });
+    acceptedAt = receipt?.aceito_em ?? now();
+  }
   const session = await startSession(
     env,
     { issuer: "firebase", email, subject, name: "" },
     request,
+    acceptedAt,
+    pendingKey,
   );
   return json({ ok: true }, 200, { "Set-Cookie": session });
 }

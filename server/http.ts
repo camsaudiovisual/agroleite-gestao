@@ -129,6 +129,7 @@ export function cleanup(env: Env) {
   return db.batch([
     db.prepare("DELETE FROM limites WHERE reinicio<=?").bind(at),
     db.prepare("DELETE FROM sessoes WHERE expira_em<=?").bind(at),
+    db.prepare("DELETE FROM aceites_pendentes WHERE expira_em<=?").bind(at),
     db.prepare("DELETE FROM desafios_google WHERE expira_em<=?").bind(at),
   ]);
 }

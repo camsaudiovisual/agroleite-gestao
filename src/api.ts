@@ -9,6 +9,7 @@ export type User = {
 export type Session = {
   user: User | null;
   google: boolean;
+  privacyVersion?: string;
   email: boolean;
   unavailable?: boolean;
 };

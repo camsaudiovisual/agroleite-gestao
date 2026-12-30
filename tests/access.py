@@ -4,7 +4,7 @@ import json
 def check(browser,origin):
     p=browser.new_page(locale="pt-BR",color_scheme="light")
     p.set_default_timeout(4500)
-    p.route('**/api/auth/session',lambda route:route.fulfill(json=dict(user=None,google=True,email=True)))
+    p.route('**/api/auth/session',lambda route:route.fulfill(json=dict(user=None,google=True,email=True,privacyVersion='2026-12-30')))
     errors=[]
     p.on("pageerror",lambda exc:errors.append(str(exc)))
     for suffix,name in [('/','home'),('/painel','login'),('/criar-conta','criar'),('/entrar','entrar'),('/privacidade','privacidade')]:
@@ -16,6 +16,16 @@ def check(browser,origin):
                 p.evaluate('document.querySelectorAll("img").forEach(i=>i.loading="eager")')
                 snapshot(p,'conta-'+name+'-'+str(width))
             assert p.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        if name=='criar':
+            box=p.get_by_role('checkbox')
+            assert not box.is_checked()
+            for path in ['/termos','/privacidade']:
+                assert p.locator(f'a[href="{path}"][target="_blank"]').count()==1
+            p.get_by_role("button",name="Continuar com o Google").click()
+            assert p.get_by_role("alert").is_visible() and box.evaluate("e => e === document.activeElement")
+            box.check()
+            p.get_by_role("button",name="Entrar com e-mail",exact=True).click()
+            assert box.count()==0
         if name=='login':
             p.get_by_role('button',name="Usar tema escuro").click()
             snapshot(p,'conta-login-escuro')

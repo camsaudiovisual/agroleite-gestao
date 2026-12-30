@@ -1,3 +1,4 @@
+import { privacyVersion } from "./legalVersion.ts";
 import { Update } from "./offline.tsx";
 export function Legal({ privacy }: { privacy: boolean }) {
   const title = privacy ? "Política de Privacidade" : "Termos de Uso";
@@ -10,7 +11,7 @@ export function Legal({ privacy }: { privacy: boolean }) {
         <a href="/painel">Acessar painel</a>
       </div>
       <h1>{title}</h1>
-      <small>Versão de 30 de dezembro de 2026</small>
+      <small>Versão de {new Date(privacyVersion + "T00:00:00").toLocaleDateString("pt-BR", { dateStyle: "long" })}</small>
       {privacy ? (
         <>
           <h2>Quem trata seus dados</h2>
@@ -75,6 +76,11 @@ export function Legal({ privacy }: { privacy: boolean }) {
             Firebase e Cloudflare podem processar informações fora do Brasil. O
             tratamento segue a Lei nº 13.709/2018 (LGPD) para execução do
             serviço contratado, atendimento ao titular e proteção contra abuso.
+          </p>
+          <p>
+            Ao criar a conta, registramos a versão dos documentos e o horário
+            do aceite. Até a confirmação do e-mail, usamos um identificador
+            codificado para vincular o aceite ao cadastro por até sete dias.
           </p>
           <p>
             Cookies técnicos preservam a sessão e conferem o retorno do Google.

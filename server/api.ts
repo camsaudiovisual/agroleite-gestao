@@ -122,7 +122,7 @@ export async function api(
     if (action === "auth/google" || action.startsWith("auth/email/")) {
       await rate(env, "entrada", ip, 40, 600);
       wait(cleanup(env));
-      if (action === "auth/google") return await googleStart(env);
+      if (action === "auth/google") return await googleStart(env, values.termosVersao);
       return await emailAction(env, request, action.slice(11), values);
     }
     if (action === "chamados") {

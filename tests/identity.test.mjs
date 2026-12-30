@@ -105,27 +105,58 @@ test("Firebase em teste isolado exige confirmação. Cadastro e recuperação n�
     password: "frase exclusiva do teste",
   };
   assert.equal(
-    (await call("auth/email/criar", { ...form, password: "curta" })).status,
+    (await call("auth/email/criar", { ...form, termosVersao: "2026-12-30", password: "curta" })).status,
     400,
   );
-  const result = await (await call("auth/email/criar", form)).json();
+  for (const termosVersao of [undefined, true, "2020-01-01"]) {
+    assert.equal((await call("auth/email/criar", { ...form, termosVersao })).status, 400);
+  }
+  const signup = { ...form, termosVersao: "2026-12-30" };
+  const result = await (await call("auth/email/criar", signup)).json();
   assert.equal(result.action, "confirmar");
   exists = true;
-  assert.deepEqual(await (await call("auth/email/criar", form)).json(), result);
+  assert.deepEqual(await (await call("auth/email/criar", signup)).json(), result);
   assert.equal((await call("auth/email/entrar", form)).status, 403);
   assert.equal(db.prepare("select count(*) n from usuarios").get().n, 0);
   verified = true;
-  const ok = await call("auth/email/entrar", form);
+  const [ok, concurrent] = await Promise.all([
+    call("auth/email/entrar", form),
+    call("auth/email/entrar", form),
+  ]);
+  assert.equal(concurrent.status, 200);
+  assert.ok(concurrent.headers.has("set-cookie"));
   assert.equal(ok.status, 200);
   assert.ok(ok.headers.has("set-cookie"));
   const user = db.prepare("select * from usuarios").get();
   assert.equal(user.provedor, "firebase");
+  assert.equal(db.prepare("SELECT count(*) n FROM aceites_pendentes").get().n, 0);
+  assert.equal((await call("auth/email/entrar", form)).status, 200);
+  const events = db.prepare("SELECT versao FROM eventos_conta WHERE usuario_id=? AND tipo='consentimento'").all(user.id);
+  assert.deepEqual(events.map(e => e.versao), ["2026-12-30"]);
   assert.ok(!JSON.stringify(user).includes(form.password));
   assert.equal(
     (await call("auth/email/recuperar", { email: form.email })).status,
     200,
   );
 });
+test("Cadastro sem recibo pede o aceite só depois de verificar a identidade e o provedor", async (t) => {
+  const { call, db, login } = setup(t);
+  const email = "ana@example.org";
+  const form = { email, password: "senha apenas para teste" };
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  globalThis.fetch = async (url) =>
+    String(url).includes("accounts:lookup")
+      ? Response.json({ users: [{ email, localId: "ana", emailVerified: true }] })
+      : Response.json({ idToken: "teste", localId: "ana" });
+  const result = await call("auth/email/entrar", form);
+  assert.equal((await result.json()).action, "aceite");
+  assert.equal(db.prepare("SELECT count(*) n FROM usuarios").get().n, 0);
+  await login("ana");
+  assert.equal((await call("auth/email/entrar", form)).status, 409);
+  assert.equal(db.prepare("SELECT count(*) n FROM eventos_conta WHERE tipo='consentimento'").get().n, 0);
+});
+
 test("Chamados e exportação de conta isolados entre usuários. Exclusão exige confirmação", async (t) => {
   const { env, call, req } = setup(t);
   const login = async (name) =>
@@ -222,6 +253,7 @@ test("Cadastro com um e-mail já usado pelo Google evita conta duplicada sem rev
   for (const kind of ["criar", "reenviar"]) {
     const resp = await call("auth/email/" + kind, {
       email: user.email,
+      termosVersao: "2026-12-30",
       password: "frase de teste segura",
     });
     assert.deepEqual(await resp.json(), { ok: true, action: "confirmar" });
@@ -240,51 +272,64 @@ test("Callback Google tolera pequena diferença de relógio e espaços nos segre
     clientSecret = env.GOOGLE_CLIENT_SECRET.trim();
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const jwk = { ...(await exportJWK(publicKey)), kid: "chave-teste", alg: "RS256", use: "sig" };
-  const start = await call("auth/google", {});
-  const url = new URL((await start.json()).url);
-  assert.equal(url.searchParams.get("client_id"), clientId);
-  const cookie = start.headers.get("set-cookie").split(";")[0];
-  const [verifier, nonce] = cookie.split("=")[1].split(".");
-  const nowSec = Math.floor(Date.now() / 1000);
-  const idToken = await new SignJWT({
-    sub: "google-sub-1",
-    email: "produtor@example.org",
-    email_verified: true,
-    name: "Produtor",
-    nonce,
-    azp: clientId,
-  })
-    .setProtectedHeader({ alg: "RS256", kid: "chave-teste" })
-    .setIssuer("https://accounts.google.com")
-    .setAudience(clientId)
-    .setIssuedAt(nowSec + 5)
-    .setExpirationTime(nowSec + 3600)
-    .sign(privateKey);
+  assert.equal((await call("auth/google", { termosVersao: "antiga" })).status, 400);
   const original = globalThis.fetch;
   t.after(() => {
     globalThis.fetch = original;
   });
-  globalThis.fetch = async (target, init) => {
-    const href = String(target);
-    if (href === "https://oauth2.googleapis.com/token") {
-      assert.equal(init?.redirect, "manual");
-      const form = new URLSearchParams(String(init?.body || ""));
-      assert.equal(form.get("client_id"), clientId);
-      assert.equal(form.get("client_secret"), clientSecret);
-      assert.equal(form.get("code_verifier"), verifier);
-      return Response.json({ id_token: idToken });
-    }
-    if (href === "https://www.googleapis.com/oauth2/v3/certs")
-      return Response.json({ keys: [jwk] });
-    throw Error("Destino inesperado: " + href);
-  };
-  const cb = await call(
-    "auth/google/callback?code=codigo-teste&state=" +
-      url.searchParams.get("state"),
-    null,
-    cookie,
-  );
-  assert.equal(cb.status, 303);
-  assert.equal(cb.headers.get("location"), baseUrl + "/painel");
+  async function callback(fields) {
+    const start = await call("auth/google", fields);
+    const url = new URL((await start.json()).url);
+    assert.equal(url.searchParams.get("client_id"), clientId);
+    const cookie = start.headers.get("set-cookie").split(";")[0];
+    const [verifier, nonce] = cookie.split("=")[1].split(".");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const idToken = await new SignJWT({
+      sub: "google-sub-1",
+      email: "produtor@example.org",
+      email_verified: true,
+      name: "Produtor",
+      nonce,
+      azp: clientId,
+    })
+      .setProtectedHeader({ alg: "RS256", kid: "chave-teste" })
+      .setIssuer("https://accounts.google.com")
+      .setAudience(clientId)
+      .setIssuedAt(nowSec + 5)
+      .setExpirationTime(nowSec + 3600)
+      .sign(privateKey);
+    globalThis.fetch = async (target, init) => {
+      const href = String(target);
+      if (href === "https://oauth2.googleapis.com/token") {
+        assert.equal(init?.redirect, "manual");
+        const form = new URLSearchParams(String(init?.body || ""));
+        assert.equal(form.get("client_id"), clientId);
+        assert.equal(form.get("client_secret"), clientSecret);
+        assert.equal(form.get("code_verifier"), verifier);
+        return Response.json({ id_token: idToken });
+      }
+      if (href === "https://www.googleapis.com/oauth2/v3/certs")
+        return Response.json({ keys: [jwk] });
+      throw Error("Destino inesperado: " + href);
+    };
+    const cb = await call(
+      "auth/google/callback?code=codigo-teste&state=" +
+        url.searchParams.get("state"),
+      null,
+      cookie,
+    );
+    assert.equal(cb.status, 303);
+    return cb.headers.get("location");
+  }
+  db.prepare("INSERT INTO usuarios(id,provedor,sujeito,email,nome,criado_em,ultimo_acesso) VALUES('outro','firebase','teste','produtor@example.org','Teste',1,1)").run();
+  assert.equal(await callback({}), baseUrl + "/entrar?falha=metodo");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM sessoes").get().n, 0);
+  db.prepare("DELETE FROM usuarios WHERE id='outro'").run();
+  assert.equal(await callback({}), baseUrl + "/criar-conta?falha=aceite");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM usuarios").get().n, 0);
+  assert.equal(await callback({ termosVersao: "2026-12-30" }), baseUrl + "/painel");
+  assert.equal(await callback({}), baseUrl + "/painel");
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM eventos_conta WHERE tipo='consentimento'").get().n, 1);
   assert.equal(db.prepare("select email from usuarios").get().email, "produtor@example.org");
+  assert.equal(db.prepare("SELECT versao FROM eventos_conta WHERE tipo='consentimento'").get().versao, "2026-12-30");
 });

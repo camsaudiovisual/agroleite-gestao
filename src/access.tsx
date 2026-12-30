@@ -25,6 +25,7 @@ import { download } from "./repository.ts";
 import { Update } from "./offline.tsx";
 import herd from "../assets/nelore.webp";
 
+import { privacyVersion } from "./legalVersion.ts";
 import "./access.css";
 
 import {
@@ -56,8 +57,8 @@ export function ThemeButton() {
     </button>
   );
 }
-export async function startGoogle() {
-  const { url } = await endpoint<{ url: string }>("auth/google", {});
+export async function startGoogle(termosVersao?: string) {
+  const { url } = await endpoint<{ url: string }>("auth/google", { termosVersao });
   if (new URL(url).origin !== "https://accounts.google.com")
     throw Error("Endereço de login inválido.");
   location.assign(url);
@@ -99,6 +100,7 @@ const textByKind = {
 };
 type Kind = keyof typeof textByKind;
 const errors: Record<string, string> = {
+  aceite: "Primeiro acesso com o Google. Confira os documentos, marque o aceite e escolha a mesma conta Google novamente.",
   google: "O Google não confirmou o acesso. Tente de novo.",
   sessao: "O prazo de entrada terminou. Inicie o login novamente.",
   cancelado: "Entrada cancelada.",
@@ -107,6 +109,8 @@ const errors: Record<string, string> = {
 export function Access({ state, initial }: { state: Session; initial: Kind }) {
   const [kind, change] = useState<Kind>(initial),
     [visible, toggle] = useState(false),
+    [accepted, accept] = useState(false),
+    [firstLogin, requireTerms] = useState(false),
     [busy, setBusy] = useState(""),
     [email, typeEmail] = useState(""),
     [feedback, sent] = useState(""),
@@ -117,12 +121,38 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
   const home = kind === "acesso",
     signup = kind === "criar",
     login = kind === "entrar";
+  const needsTerms = signup || (login && firstLogin);
+  const version = needsTerms && accepted ? privacyVersion : undefined;
+  function checkTerms() {
+    if (version && version === state.privacyVersion) return true;
+    fail(accepted
+      ? "Atualize a página para consultar a versão atual dos termos."
+      : firstLogin
+        ? "Para entrar pela primeira vez, confirme que aceita os termos e leu a política de privacidade."
+        : "Para criar a conta, confirme que aceita os termos e leu a política de privacidade.");
+    document.getElementById("aceite")?.focus();
+    return false;
+  }
+  const agreement = (
+    <label className="signup-terms">
+      <input id="aceite" type="checkbox" checked={accepted} disabled={!!busy}
+        onChange={(e) => { accept(e.target.checked); fail(""); }} />
+      <span>
+        Aceito os{" "}
+        <a href="/termos" target="_blank" rel="noopener noreferrer">Termos de Uso</a>
+        {" "}e li a{" "}
+        <a href="/privacidade" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>.
+      </span>
+    </label>
+  );
   useEffect(() => {
     document.title = title + " · AgroLeite Gestão";
   }, [title]);
   useEffect(() => {
     const back = (ev: PopStateEvent) => {
       const dest = ev.state?.kind;
+      accept(false);
+      requireTerms(false);
       change(dest && Object.hasOwn(textByKind, dest) ? dest : initial);
       fail("");
       sent("");
@@ -133,6 +163,8 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
   }, [initial]);
   function switchTo(next: Kind) {
     if (busy) return;
+    accept(false);
+    requireTerms(false);
     change(next);
     fail("");
     sent("");
@@ -149,10 +181,11 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
   }
   async function google() {
     if (busy) return;
+    if (signup && !checkTerms()) return;
     setBusy("google");
     fail("");
     try {
-      await startGoogle();
+      await startGoogle(signup ? version : undefined);
     } catch (err) {
       fail(errorText(err));
       setBusy("");
@@ -161,6 +194,7 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
+    if (needsTerms && !checkTerms()) return;
     const form = new FormData(e.currentTarget);
     const password = String(form.get("password") || "");
     setBusy(kind);
@@ -169,8 +203,13 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
     try {
       const result = await endpoint<{ ok: boolean; action?: string }>(
         "auth/email/" + kind,
-        { email, password },
+        { email, password, termosVersao: version },
       );
+      if (result.action === "aceite") {
+        requireTerms(true);
+        fail("Antes do primeiro acesso, confira os termos e a política de privacidade.");
+        return;
+      }
       if (result.action) {
         switchTo("entrar");
         sent(
@@ -214,7 +253,11 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
           </div>
           <div className="login-body">
             <h1>{title}</h1>
-            <p>{description}</p>
+            <p>{signup && chooseGoogle
+              ? state.email
+                ? "Use o Google ou confirme seu e-mail pelo link que vamos enviar."
+                : "Continue com o Google para criar sua conta."
+              : description}</p>
             {problem && (
               <p role="alert" className="warning">
                 {problem}
@@ -232,6 +275,7 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
                   : "A entrada na conta requer conexão. Os dados neste aparelho continuam disponíveis."}
               </p>
             )}
+            {signup && chooseGoogle && agreement}
             {chooseGoogle && (
               <Btn className="google wide" onClick={google} disabled={!!busy}>
                 <GoogleMark />
@@ -268,7 +312,15 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
                     type="email"
                     name="email"
                     value={email}
-                    onChange={(e) => typeEmail(e.target.value)}
+                    readOnly={!!busy}
+                    onChange={(e) => {
+                      typeEmail(e.target.value);
+                      if (firstLogin) {
+                        requireTerms(false);
+                        accept(false);
+                        fail("");
+                      }
+                    }}
                     autoComplete="username"
                     placeholder="voce@exemplo.com"
                     required
@@ -319,6 +371,7 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
                     Esqueci minha senha
                   </button>
                 )}
+                {needsTerms && !(signup && chooseGoogle) && agreement}
                 <Btn type="submit" className="primary wide" disabled={!!busy}>
                   {busy === kind
                     ? "Aguarde…"
@@ -374,10 +427,10 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
                 </a>
               </div>
             )}
-            <p className="fine">
+            {!needsTerms && <p className="fine">
               Consulte a <a href="/privacidade">Política de Privacidade</a> e os{" "}
               <a href="/termos">Termos de Uso</a>.
-            </p>
+            </p>}
           </div>
         </section>
       </main>
