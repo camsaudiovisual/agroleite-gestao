@@ -5,6 +5,7 @@ MVP responsivo em português-BR para uso em campo. Abra `index.html` no navegado
 - Repositório: https://github.com/camsaudiovisual/agroleite-gestao
 - Prévia Cloudflare: https://agroleite-gestao.camsaudiovisual.workers.dev/
 - Fluxo: cada push em `master` executa `.github/workflows/deploy-cloudflare.yml`.
+- O painel tem modo claro e escuro, alternância persistente no topo e layout de app com sidebar desktop e navegação inferior no celular.
 
 ## Arquitetura alvo
 

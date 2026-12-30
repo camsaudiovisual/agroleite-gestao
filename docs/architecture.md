@@ -23,4 +23,4 @@ Acesso > organização/propriedade > Início > Rebanho > ficha animal > Ordenha 
 
 ## Direção visual
 
-Verde pinho `#173F35`, verde capim `#5B8F45`, creme `#F7F4EC`, carvão `#24312B`, âmbar `#C98524`, vermelho `#B94A48`. Alvos de toque de 48px, contraste AA, ações com texto e ícone e estados offline/erro/vazio.
+Verde pinho `#173F35`, verde capim `#5B8F45`, creme `#F7F4EC`, carvão `#24312B`, âmbar `#C98524`, vermelho `#B94A48`. O painel segue a referência MilhoGestor com sidebar fixa no desktop, barra inferior no celular, cards compactos e tema claro/escuro persistente. Alvos de toque de 48px, contraste AA, ações com texto e ícone e estados offline/erro/vazio.
