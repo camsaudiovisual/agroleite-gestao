@@ -15,3 +15,15 @@ test("Apenas o pacote final segue para o Pages do AgroLeite", () => {
       flow.indexOf("npm test") < flow.indexOf("pages deploy"),
   );
 });
+
+test("API limitada ao Pages, sem dados de conta no cache do app", () => {
+  const config = JSON.parse(readFileSync("wrangler.jsonc", "utf8"));
+  assert.deepEqual(
+    config.d1_databases.map((x) => [x.binding, x.database_name]),
+    [["CONTAS", "agroleite-gestao-contas"]],
+  );
+  const sw = readFileSync("src/sw.js", "utf8");
+  assert.ok(!sw.includes('"/api/'));
+  const src = readFileSync("server/http.ts", "utf8");
+  assert.ok(src.includes("https://agroleite-gestao.pages.dev"));
+});

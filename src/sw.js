@@ -35,7 +35,17 @@ self.addEventListener("fetch", (event) => {
   if (origin !== self.location.origin) return;
   const page =
     request.mode === "navigate" &&
-    ["/", "/painel", "/painel/", "/index.html"].includes(pathname);
+    [
+      "/",
+      "/painel",
+      "/painel/",
+      "/registros",
+      "/entrar",
+      "/criar-conta",
+      "/privacidade",
+      "/termos",
+      "/index.html",
+    ].includes(pathname);
   if (!page && !files.includes(pathname)) return;
   event.respondWith(
     (async () => {

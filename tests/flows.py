@@ -9,7 +9,7 @@ def run(browser,origin,engine):
     errors=[]
     p.on("pageerror",lambda exc:errors.append(str(exc)))
     p.set_default_timeout(5000)
-    p.goto(origin+'/painel')
+    p.goto(origin+'/registros')
     p.locator('.guide').wait_for()
     def click(label,within=None):
         (within or p).get_by_role("button",name=label,exact=True).first.click()
@@ -104,7 +104,7 @@ def run(browser,origin,engine):
         p.reload(wait_until='domcontentloaded')
         p.get_by_text('Conferir silo offline').wait_for()
         ctx.set_offline(False)
-    p.goto(origin+'/painel?demo=1')
+    p.goto(origin+'/registros?demo=1')
     p.locator('.ribbon').first.wait_for()
     click('Sair do exemplo',p.locator('.ribbon').first)
     p.locator('main').get_by_text('Estância Teste',exact=True).wait_for()

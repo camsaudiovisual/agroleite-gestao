@@ -81,9 +81,9 @@ export const nav: NavItem[] = [
   ["relatorios", "Relatórios", ChartNoAxesCombined],
   ["perfil", "Meu perfil", Settings2],
 ];
-export function Brand() {
+export function Brand({ href = "#inicio" }: { href?: string }) {
   return (
-    <a className="brand" href="#inicio" aria-label="AgroLeite, início">
+    <a className="brand" href={href} aria-label="AgroLeite, início">
       <img src="/marca.svg" alt="" />
       <strong>
         Agro<span>Leite</span>

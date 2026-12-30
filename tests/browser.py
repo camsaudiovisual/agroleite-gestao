@@ -8,7 +8,7 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
     def do_GET(self):
-        if self.path.split('?')[0] in ('/painel','/painel/'):
+        if self.path.split('?')[0] in ('/painel','/painel/','/registros','/entrar','/criar-conta','/privacidade','/termos'):
             self.path = '/index.html'
         return super().do_GET()
 
@@ -34,7 +34,7 @@ def visual(browser,url):
     page=browser.new_page(locale='pt-BR',timezone_id='America/Fortaleza',color_scheme='light')
     page.set_default_timeout(4500)
     page.on('pageerror',lambda err:errors.append(str(err)))
-    for label,suffix in [('inicio','/painel'),('exemplo','/painel?demo=1')]:
+    for label,suffix in [('inicio','/registros'),('exemplo','/painel?demo=1')]:
         page.goto(url+suffix)
         page.locator('main section').first.wait_for()
         for width,height in [(1440,900),(390,844),(768,1024),(1280,800),(320,660)]:

@@ -1,3 +1,4 @@
+import { AccountPanel } from "./access.tsx";
 import { useState, type ReactNode } from "react";
 import {
   Check,
@@ -764,7 +765,7 @@ function Profile() {
         <p className="hint">
           {example
             ? "Dados de exemplo. Alterações temporárias."
-            : "Perfil local. Seus registros ficam neste navegador. Mantenha uma cópia em local seguro."}
+            : "Seus registros ficam neste navegador. Mantenha uma cópia em local seguro."}
         </p>
         <div className="actions">
           <Btn onClick={() => backup(data)}>
@@ -776,6 +777,7 @@ function Profile() {
           </Btn>
         </div>
       </Panel>
+      {!example && <AccountPanel />}
       <Panel title="Histórico de alterações">
         <Rows
           rows={f.audit.slice().reverse()}

@@ -24,6 +24,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm test
       - run: npm run build
+      - run: npx --yes wrangler@4.177.0 pages functions build --outfile="$RUNNER_TEMP/agroleite-functions.js"
       - name: Publicar AgroLeite no Cloudflare Pages
         run: npx --yes wrangler@4.177.0 pages deploy dist --project-name agroleite-gestao --branch master --commit-hash "${GITHUB_SHA}"
         env:

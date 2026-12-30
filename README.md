@@ -2,7 +2,7 @@
 
 [Usar o painel](https://agroleite-gestao.pages.dev/painel) · [Explorar a fazenda de exemplo](https://agroleite-gestao.pages.dev/painel?demo=1)
 
-MVP para pequenos e médios produtores de leite. O painel abre sem dados inventados. O exemplo fica na memória e desaparece ao sair. Os cadastros reais desta versão ficam no navegador do aparelho, em IndexedDB. Instalar o app ou atualizar o site não transfere cadastros para outro celular. Exporte os dados em Meu perfil antes de limpar o navegador.
+MVP para pequenos e médios produtores de leite. O painel abre com Google, e-mail e senha, acesso local ou um exemplo separado. O exemplo fica na memória e desaparece ao sair. Os cadastros reais desta versão ficam no navegador do aparelho, em IndexedDB. Instalar o app ou atualizar o site não transfere cadastros para outro celular. Exporte os dados em Meu perfil antes de limpar o navegador.
 
 ## O que funciona
 
@@ -14,7 +14,7 @@ MVP para pequenos e médios produtores de leite. O painel abre sem dados inventa
 
 ## Desenvolvimento
 
-Use Node.js 24 ou mais recente. Execute `npm ci`, `npm test`, `npm run build` e `npm run preview`. Para desenvolvimento, use `npm run dev`. O servidor fica em 127.0.0.1. O app não precisa de credenciais para operar localmente.
+Use Node.js 24 ou mais recente. Execute `npm ci`, `npm test`, `npm run build` e `npm run preview`. Para desenvolvimento, use `npm run dev`. O servidor fica em 127.0.0.1. Para trabalhar sem uma conta, abra /registros. O fluxo de conta exige as [configurações de identidade](docs/acesso.md).
 
 Com Playwright para Python, Chromium e WebKit instalados, execute `python -X utf8 tests/browser.py` para conferir os temas e `python -X utf8 tests/flows.py` para os fluxos de produção. O teste usa um servidor temporário de loopback e perfis limpos.
 
@@ -24,7 +24,7 @@ O fluxo em `.github/workflows/deploy-cloudflare.yml` testa cada push em `master`
 
 ## Limites
 
-A versão local não autentica outros usuários, não sincroniza contas e não faz backup em nuvem. O modelo SaaS, lojas nativas e validação em fazendas reais são etapas separadas. Consulte [arquitetura e fases](docs/architecture.md).
+O provedor de acesso se conecta ao Google e ao Firebase Authentication através das Pages Functions. O cadastro de acesso usa Cloudflare D1. Os registros das fazendas ficam no navegador e ainda não sincronizam entre aparelhos. O modelo SaaS, lojas nativas e validação em fazendas reais são etapas separadas. Consulte [arquitetura e fases](docs/architecture.md).
 
 ## Fotografias
 

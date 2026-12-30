@@ -1,3 +1,11 @@
+import {
+  SessionContext,
+  Access,
+  Landing,
+  session,
+  type User,
+} from "./access.tsx";
+import { Legal } from "./legal.tsx";
 import { Update } from "./offline.tsx";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, useRef } from "react";
@@ -59,7 +67,52 @@ const gated = new Set([
   "movimento",
   "dieta",
 ]);
-function App({ initial }: { initial: Data }) {
+function App({
+  initial,
+  user = null,
+  previewOnly = false,
+}: {
+  initial: Data;
+  user?: User | null;
+  previewOnly?: boolean;
+}) {
+  const scope = user ? "conta:" + user.id : "local";
+  useEffect(() => {
+    if (!user) return;
+    let checking = false;
+    const leave = () => location.replace("/painel");
+    const check = async () => {
+      if (
+        checking ||
+        !navigator.onLine ||
+        document.visibilityState === "hidden"
+      )
+        return;
+      checking = true;
+      try {
+        const auth = await session();
+        if (!auth.unavailable && auth.user?.id !== user.id) leave();
+      } finally {
+        checking = false;
+      }
+    };
+    const otherTab = (e: StorageEvent) => {
+      if (e.key === "agroleite-saida") leave();
+    };
+    const timer = setTimeout(
+      leave,
+      Math.max(0, user.expira_em * 1000 - Date.now()),
+    );
+    window.addEventListener("online", check);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("storage", otherTab);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", check);
+      window.removeEventListener("storage", otherTab);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [user]);
   const [real, setReal] = useState(initial),
     [sample, setSample] = useState<Data | null>(
       location.search.includes("demo=1") ? demo : null,
@@ -83,6 +136,10 @@ function App({ initial }: { initial: Data }) {
     title = nav.find((x) => x[0] === page)?.[1] || "Mais";
   const close = () => setModal(null);
   function setExample(enable: boolean) {
+    if (!enable && previewOnly) {
+      location.assign("/painel");
+      return;
+    }
     close();
     setSample(enable ? demo() : null);
     history.replaceState(
@@ -116,7 +173,7 @@ function App({ initial }: { initial: Data }) {
           });
       if (example) setSample(next);
       else {
-        await storeData(next);
+        await storeData(next, scope);
         setReal(next);
       }
     } catch (err) {
@@ -358,25 +415,73 @@ function App({ initial }: { initial: Data }) {
   );
 }
 const root = createRoot(document.getElementById("app")!);
-loadData()
-  .then((data) => root.render(<App initial={data} />))
-  .catch(() =>
+async function launch() {
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  const local = path === "/registros";
+  const preview = new URLSearchParams(location.search).get("demo") === "1";
+  const t = localStorage.getItem("agroleite-theme");
+  document.documentElement.dataset.theme =
+    t ||
+    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  if (path === "/termos" || path === "/privacidade") {
+    root.render(<Legal privacy={path === "/privacidade"} />);
+    return;
+  }
+  if (preview && !local) {
+    root.render(<App initial={demo()} previewOnly />);
+    return;
+  }
+  if (local) {
+    root.render(<App initial={await loadData()} />);
+    return;
+  }
+  const state = await session();
+  if (path === "/") {
+    root.render(<Landing user={state.user} />);
+    return;
+  }
+  const user = state.user;
+  if (!user) {
     root.render(
-      <main>
-        <h1>Não foi possível abrir os dados locais</h1>
-        <p>
-          Verifique o armazenamento do navegador. Seus dados anteriores não
-          foram substituídos.
-        </p>
-        <Btn onClick={() => location.reload()}>Tentar novamente</Btn>
-        <Btn
-          onClick={() => {
-            const raw = localStorage.getItem("agroleite-store");
-            if (raw) download(new Blob([raw]), "agroleite-anterior.json");
-          }}
-        >
-          Baixar cadastro anterior
-        </Btn>
-      </main>,
-    ),
+      <Access
+        state={state}
+        initial={
+          path === "/criar-conta"
+            ? "criar"
+            : path === "/entrar"
+              ? "entrar"
+              : "acesso"
+        }
+      />,
+    );
+    return;
+  }
+  if (path !== "/painel") history.replaceState(null, "", "/painel");
+  const data = await loadData("conta:" + user.id);
+  if (!data.owner) data.owner = user.nome;
+  root.render(
+    <SessionContext.Provider value={user}>
+      <App initial={data} user={user} />
+    </SessionContext.Provider>,
   );
+}
+launch().catch(() =>
+  root.render(
+    <main>
+      <h1>Não foi possível abrir os dados locais</h1>
+      <p>
+        Verifique o armazenamento do navegador. Seus dados anteriores não foram
+        substituídos.
+      </p>
+      <Btn onClick={() => location.reload()}>Tentar novamente</Btn>
+      <Btn
+        onClick={() => {
+          const raw = localStorage.getItem("agroleite-store");
+          if (raw) download(new Blob([raw]), "agroleite-anterior.json");
+        }}
+      >
+        Baixar cadastro anterior
+      </Btn>
+    </main>,
+  ),
+);

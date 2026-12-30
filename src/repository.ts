@@ -1,13 +1,13 @@
 import { openDB } from "idb";
-import { type Data, migrate } from "./domain.ts";
+import { type Data, migrate, newData } from "./domain.ts";
 const database = () =>
   openDB("agroleite-gestao", 1, {
     upgrade(db) {
       db.createObjectStore("contas");
     },
   });
-const scope = "local";
-export async function loadData(): Promise<Data> {
+
+export async function loadData(scope = "local"): Promise<Data> {
   const db = await database();
   try {
     const current = await db.get("contas", scope);
@@ -16,14 +16,17 @@ export async function loadData(): Promise<Data> {
         throw Error("Os dados exigem uma versão mais nova.");
       return current;
     }
-    const initial = migrate(localStorage.getItem("agroleite-store"));
+    const initial =
+      scope === "local"
+        ? migrate(localStorage.getItem("agroleite-store"))
+        : newData();
     await db.add("contas", initial, scope);
     return initial;
   } finally {
     db.close();
   }
 }
-export async function storeData(next: Data) {
+export async function storeData(next: Data, scope = "local") {
   const db = await database();
   try {
     const tx = db.transaction("contas", "readwrite");

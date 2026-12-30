@@ -13,11 +13,14 @@
     "@fontsource-variable/dm-sans": "6.0.1",
     "@fontsource-variable/figtree": "6.0.0",
     "idb": "8.0.4",
+    "jose": "6.3.1",
     "lucide-react": "1.97.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "5.20261227.1",
+    "@electric-sql/pglite": "0.6.4",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

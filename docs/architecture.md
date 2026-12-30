@@ -24,7 +24,10 @@ flowchart LR
     Git[GitHub master] --> Tests[Testes e build]
     Tests --> CF[Cloudflare Pages]
     CF --> UI
-    Local -. sincronização planejada .-> API[API Supabase e Auth]
+    UI --> Login[Pages Functions]
+    Login --> Conta[(D1 de identidade)]
+    Login --> Google[OAuth Google e Firebase Auth]
+    Local -. sincronização planejada .-> API[API de propriedades]
     API -.-> PG[(PostgreSQL com RLS)]
     API -.-> Storage[Arquivos privados]
     Admin[Painel comercial] -. métricas restritas .-> API
