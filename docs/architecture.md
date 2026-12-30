@@ -1,26 +1,53 @@
-# Plano AgroLeite Gestão
+# Plano e arquitetura do AgroLeite Gestão
 
-## Fases
+O produtor precisa registrar uma ordenha sem internet, conferir carências e saber o custo operacional por litro. Cada etapa preserva identificadores, históricos e vínculos entre fazenda e operação.
 
-1. Fundação: autenticação, organização, propriedades, membros, RLS e sync offline.
-2. Rebanho: animais, pesagens, produção, reprodução e sanidade.
-3. Alimentação: ingredientes, dietas, volumosos, pastagens e estoque.
-4. Economia: receitas, despesas, custos, depreciação e rentabilidade.
-5. Comercial: relatórios, notificações, planos, assinaturas e painel admin.
-6. Validação: campo, segurança, desempenho e lojas.
+## Entrega por fases
+
+1. Fundação. Identidade, produtor, propriedade, operação local. No serviço compartilhado, autenticação, organizações, permissões e sincronização com detecção de conflito.
+2. Rebanho. Cadastro, ficha, pesagens, reprodução, ordenhas, carências e histórico de baixa.
+3. Alimentação. Ingredientes, dietas, volumosos, estoque, compras, áreas e manejo de piquetes.
+4. Economia. Caixa separado de custos, indicadores com fórmulas, depreciação e simulações.
+5. Comercial. Relatórios, agenda, notificações, assinaturas e painel administrativo restrito.
+6. Validação. Cenários de campo, segurança, diferentes aparelhos e conectividade, empacotamento e publicação.
 
 ## Componentes
 
-- App Flutter com Clean Architecture, Riverpod e Drift/SQLite.
-- API Supabase Auth, PostgREST, Storage e Edge Functions transacionais.
-- PostgreSQL com UUID, `farm_id`, auditoria, índices, versionamento e RLS.
-- Sync local com UUID idempotente, outbox, pull incremental por `updated_at`, tombstones e conflito explícito em financeiro/sanidade.
-- Admin web sem acesso a dados privados de produção, salvo autorização legítima.
+```mermaid
+flowchart LR
+    UI[Painel React] --> Forms[Formulários]
+    Forms --> Actions[Casos de uso TypeScript]
+    Actions --> Domain[Regras e indicadores]
+    Actions --> Local[Repositório local por revisão]
+    Local --> DB[(IndexedDB)]
+    Worker[Service worker] --> Cache[Recursos públicos da versão]
+    Git[GitHub master] --> Tests[Testes e build]
+    Tests --> CF[Cloudflare Pages]
+    CF --> UI
+    Local -. sincronização planejada .-> API[API Supabase e Auth]
+    API -.-> PG[(PostgreSQL com RLS)]
+    API -.-> Storage[Arquivos privados]
+    Admin[Painel comercial] -. métricas restritas .-> API
+```
+
+A necessidade de um único link Pages com atualizações via GitHub motivou uma aplicação web instalável em React e TypeScript. PWA permite distribuir atualizações pelo endereço já compartilhado, usar formulários acessíveis e instalar sem passar por lojas. Uma versão Flutter independente exigiria manter duas implementações dos fluxos e dos cálculos offline. O painel usa IndexedDB, banco transacional disponível no navegador sem extensão. Uma distribuição nativa deverá validar SQLite, biometria, notificações do sistema e o ciclo de atualização nas lojas.
 
 ## Mapa de telas
 
-Acesso > organização/propriedade > Início > Rebanho > ficha animal > Ordenha > Manejo > Financeiro > Configurações. Admin SaaS fica separado para clientes, planos, assinaturas, suporte e métricas agregadas.
+- Início. Guia de quatro passos, atalhos, exemplo isolado ou produção real, alertas, agenda e saldo. O sino abre o detalhe dos alertas. O ícone de disco informa onde os dados estão salvos.
+- Fazendas e piquetes. Cadastro, seleção, edição e áreas. A seleção limita as telas ao cadastro ativo.
+- Rebanho. Busca, filtros, ficha, cadastro, situação e histórico. A ficha abre identificação, produção, reprodução, saúde, alimentação, pesagens, movimentações e histórico.
+- Ordenha, manejo sanitário e reprodução. Formulários por animal, lotes, previsão de liberação e eventos para agenda.
+- Nutrição e estoque. Inventário, movimentações, saldos, formulações e preços de vigência.
+- Financeiro, vendas e relatórios. Período, lançamentos, liquidação, correções, fluxo, custo e exportação.
+- Meu perfil. Produtor, histórico e cópia dos dados. No celular, Mais reúne todos os módulos.
 
-## Direção visual
+## Persistência e regras
 
-Verde pinho `#173F35`, verde capim `#5B8F45`, creme `#F7F4EC`, carvão `#24312B`, âmbar `#C98524`, vermelho `#B94A48`. O painel segue a referência MilhoGestor com sidebar fixa no desktop, barra inferior no celular, cards compactos e tema claro/escuro persistente. Alvos de toque de 48px, contraste AA, ações com texto e ícone e estados offline/erro/vazio.
+Cada gravação trabalha numa cópia do estado e só a exibe após a conclusão da transação do IndexedDB. Divergência de revisão entre abas exige recarregar para não sobrescrever o outro lançamento. O identificador de cada operação é UUID. Registros de exemplo são voláteis. O cadastro anterior permanece intacto no armazenamento de origem. Produções antigas sem vínculo individual permanecem fora do saldo de venda. A exportação JSON inclui fotos e dados pessoais, devendo ser guardada em local protegido.
+
+A carência começa na primeira aplicação e termina no instante da última dose acrescido das horas informadas. Recalcular uma ordenha contra os tratamentos cadastrados permite detectar carências retroativas. Uma entrega que excedeu o volume liberado gera alerta e impede novas vendas. Cada lançamento usa a hora local do aparelho. A mudança de fuso e as retificações após entrega devem ser validadas antes do uso multiaparelho.
+
+O preço médio móvel é (saldo anterior × custo médio anterior + entrada × preço unitário) / novo saldo. Saídas conservam o custo médio do instante. Saldo negativo e lançamentos anteriores à última movimentação são recusados. A dieta copia os custos do dia informado. Uma compra gera uma despesa vinculada e compõe o caixa apenas na liquidação. O cálculo operacional abate a compra e soma consumo e perdas de estoque. Investimentos e custos econômicos ficam separados. O custo por litro exige produção e despesa operacional positivas. Uma venda gera uma única receita vinculada.
+
+O service worker guarda uma lista fechada de recursos de interface. A primeira abertura requer internet. Ao atualizar, o app permite escolher o momento da troca. O site não envia registros para o GitHub ou o Cloudflare Pages. O armazenamento local não substitui autenticação e isolamento em dispositivo compartilhado.

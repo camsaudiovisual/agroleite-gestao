@@ -1,0 +1,382 @@
+import { Update } from "./offline.tsx";
+import { createRoot } from "react-dom/client";
+import { useState, useEffect, useRef } from "react";
+import {
+  Bell,
+  Moon,
+  Sun,
+  ChevronDown,
+  House,
+  Milk,
+  Wallet,
+  Menu,
+  HardDrive,
+  Plus,
+  ArrowLeft,
+  WifiOff,
+  Settings2,
+  ChevronRight,
+  CloudOff,
+  Download,
+} from "lucide-react";
+import { type Data, nowLocal, day } from "./domain.ts";
+import { loadData, storeData, download, backup } from "./repository.ts";
+import { type Modal, Context, alerts, type AppState } from "./context.ts";
+import {
+  nav,
+  Brand,
+  Links,
+  Btn,
+  HomePage,
+  AlertList,
+  Sheet,
+  QuickSheet,
+  Cow,
+  type NavItem,
+} from "./ui.tsx";
+import { EntryForm } from "./forms.tsx";
+import { Pages, AnimalSheet } from "./pages.tsx";
+import { demo } from "./demo.ts";
+const route = () => location.hash.slice(1).split("?")[0] || "inicio";
+const mobile: NavItem[] = [
+  ["inicio", "Início", House],
+  ["rebanho", "Rebanho", Cow],
+  ["ordenha", "Ordenha", Milk],
+  ["financeiro", "Financeiro", Wallet],
+  ["mais", "Mais", Menu],
+];
+const gated = new Set([
+  "animal",
+  "leite",
+  "tratamento",
+  "evento",
+  "venda",
+  "pesagem",
+  "tarefa",
+  "piquete",
+  "dinheiro",
+  "insumo",
+  "movimento",
+  "dieta",
+]);
+function App({ initial }: { initial: Data }) {
+  const [real, setReal] = useState(initial),
+    [sample, setSample] = useState<Data | null>(
+      location.search.includes("demo=1") ? demo : null,
+    );
+  const [dark, setDark] = useState(() => {
+    const t = localStorage.getItem("agroleite-theme");
+    return t
+      ? t === "dark"
+      : matchMedia("(prefers-color-scheme: dark)").matches;
+  });
+  const [page, setPage] = useState(route),
+    [modal, setModal] = useState<Modal | null>(null),
+    [msg, notice] = useState("");
+  const [offline, setOffline] = useState(!navigator.onLine),
+    [clock, refresh] = useState(nowLocal);
+  const saving = useRef(false);
+  const data = sample || real,
+    f = data.farms.find((x) => x.id === data.active)!,
+    example = !!sample;
+  const list = alerts(f, clock),
+    title = nav.find((x) => x[0] === page)?.[1] || "Mais";
+  const close = () => setModal(null);
+  function setExample(enable: boolean) {
+    close();
+    setSample(enable ? demo() : null);
+    history.replaceState(
+      null,
+      "",
+      location.pathname + (enable ? "?demo=1" : "") + "#inicio",
+    );
+    setPage("inicio");
+    window.scrollTo(0, 0);
+  }
+  const open: AppState["open"] = (kind, opts = {}) => {
+    if (!f.name && gated.has(kind)) setModal({ kind: "fazenda" });
+    else setModal({ kind, ...opts });
+  };
+  const edit: AppState["edit"] = async (what, change) => {
+    if (saving.current)
+      throw Error("Aguarde a conclusão do lançamento anterior.");
+    saving.current = true;
+    try {
+      const next = structuredClone(data),
+        farm = next.farms.find((x) => x.id === f.id)!;
+      change(farm, next);
+      if (what)
+        next.farms
+          .find((x) => x.id === next.active)!
+          .audit.push({
+            id: crypto.randomUUID(),
+            at: new Date().toISOString(),
+            by: next.owner || "Dispositivo local",
+            text: what,
+          });
+      if (example) setSample(next);
+      else {
+        await storeData(next);
+        setReal(next);
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "QuotaExceededError")
+        throw Error(
+          "Não há espaço para salvar. Exporte seus dados e libere espaço no dispositivo.",
+        );
+      throw err;
+    } finally {
+      saving.current = false;
+    }
+  };
+  useEffect(() => {
+    const change = () => {
+      setPage(route());
+      close();
+      window.scrollTo(0, 0);
+    };
+    const status = () => setOffline(!navigator.onLine);
+    const tick = () => refresh(nowLocal());
+    const timer = setInterval(tick, 15000);
+    window.addEventListener("hashchange", change);
+    window.addEventListener("offline", status);
+    window.addEventListener("online", status);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("hashchange", change);
+      window.removeEventListener("offline", status);
+      window.removeEventListener("online", status);
+      window.removeEventListener("focus", tick);
+    };
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document
+      .querySelector("meta[name=theme-color]")
+      ?.setAttribute("content", dark ? "#211912" : "#4b2c1b");
+  }, [dark]);
+  useEffect(() => {
+    document.title = title + " · AgroLeite Gestão";
+  }, [title]);
+  useEffect(() => {
+    const t = setTimeout(() => notice(""), 3200);
+    return () => clearTimeout(t);
+  }, [msg]);
+  const home = page === "inicio";
+  const named = home && f.name;
+  const options = (
+    <div className="tools">
+      <button
+        className="icon"
+        aria-label={dark ? "Usar tema claro" : "Usar tema escuro"}
+        title={dark ? "Tema claro" : "Tema escuro"}
+        onClick={() => {
+          localStorage.setItem("agroleite-theme", dark ? "light" : "dark");
+          setDark(!dark);
+        }}
+      >
+        {dark ? <Sun /> : <Moon />}
+      </button>
+      <button
+        className="icon"
+        title="Armazenamento local"
+        aria-label="Armazenamento local"
+        onClick={() => open("dados")}
+      >
+        {offline ? <WifiOff /> : <HardDrive />}
+      </button>
+      <button
+        className="icon"
+        title="Alertas"
+        aria-label={"Alertas, " + list.length}
+        onClick={() => open("alertas")}
+      >
+        <Bell />
+        {!!list.length && <sup>{list.length}</sup>}
+      </button>
+    </div>
+  );
+  return (
+    <Context.Provider
+      value={{ data, f, example, setExample, open, close, edit, notice, clock }}
+    >
+      <a
+        href="#principal"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("principal")?.focus();
+        }}
+        className="skip"
+      >
+        Ir ao conteúdo
+      </a>
+      <aside className="side">
+        <Brand />
+        <nav aria-label="Menu principal">
+          <Links items={nav.slice(0, 1)} current={page} />
+          <div className="section">Fazenda</div>
+          <Links items={nav.slice(1, 8)} current={page} />
+          <div className="section">Gestão</div>
+          <Links items={nav.slice(8, 11)} current={page} />
+          <div className="section">Conta</div>
+          <Links items={nav.slice(11)} current={page} />
+        </nav>
+        <div className="side-footer">
+          {example ? (
+            <button onClick={() => setExample(false)}>
+              <ArrowLeft />
+              Sair do exemplo
+            </button>
+          ) : (
+            <button onClick={() => open("dados")}>
+              <HardDrive />
+              Dados neste dispositivo
+            </button>
+          )}
+        </div>
+      </aside>
+      <div className={"shell " + (home ? "home" : "")}>
+        <Update />
+        {example && (
+          <div className="ribbon">
+            Exemplo · alterações temporárias
+            <button onClick={() => setExample(false)}>Sair do exemplo</button>
+          </div>
+        )}
+        {offline && (
+          <div className="ribbon">Sem internet · registros locais</div>
+        )}
+        <header>
+          <div className="bar">
+            <Brand />
+            <div className="heading">
+              <h1>{named || title}</h1>
+              {!home && f.name && (
+                <button className="link" onClick={() => open("troca")}>
+                  {f.name}
+                  <ChevronDown size={16} />
+                </button>
+              )}
+            </div>
+            {options}
+          </div>
+        </header>
+        <main id="principal" tabIndex={-1} key={data.active + page}>
+          {(!home || named) && (
+            <div className="phone-title">
+              <h1>{named || title}</h1>
+              {!home && f.name && (
+                <button className="link" onClick={() => open("troca")}>
+                  {f.name}
+                  <ChevronDown size={16} />
+                </button>
+              )}
+            </div>
+          )}
+          {named && (
+            <div className="datebar">
+              <button onClick={() => open("troca")} className="link">
+                <ChevronDown size={16} />
+                Trocar fazenda
+              </button>
+              <span>
+                {new Date().toLocaleDateString("pt-BR", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                })}
+              </span>
+            </div>
+          )}
+          {f.legacy && (
+            <p className="warning">
+              Dados da versão anterior podem incluir exemplos. Ordenhas sem
+              identificação ficam separadas do saldo para venda.
+            </p>
+          )}
+          {home ? <HomePage /> : <Pages page={page} />}
+        </main>
+      </div>
+      <nav className="bottom" aria-label="Navegação do celular">
+        <Links
+          items={mobile}
+          current={mobile.some(([k]) => k === page) ? page : "mais"}
+        />
+      </nav>
+      <div role="status" className={msg ? "toast" : ""}>
+        {msg}
+      </div>
+      {modal &&
+        (modal.kind === "alertas" ? (
+          <Sheet title="Alertas">
+            <AlertList />
+          </Sheet>
+        ) : modal.kind === "registrar" ? (
+          <QuickSheet />
+        ) : modal.kind === "ficha" ? (
+          <AnimalSheet modal={modal} />
+        ) : modal.kind === "dados" ? (
+          <Sheet title="Armazenamento">
+            <p>
+              {example
+                ? "Este exemplo é temporário. As alterações somem ao sair."
+                : "Os registros ficam neste navegador. Não há sincronização entre aparelhos. Faça uma cópia antes de limpar os dados."}
+            </p>
+            <Btn onClick={() => backup(data)}>
+              <Download size={18} />
+              Exportar dados
+            </Btn>
+          </Sheet>
+        ) : modal.kind === "troca" ? (
+          <Sheet title="Minhas fazendas">
+            {data.farms.map((farm) => (
+              <button
+                key={farm.id}
+                className="line"
+                onClick={() =>
+                  edit("", (_, d) => {
+                    d.active = farm.id;
+                  })
+                    .then(close)
+                    .catch((e) => notice(e.message))
+                }
+              >
+                {farm.name}
+                <ChevronRight size={18} />
+              </button>
+            ))}
+            <Btn onClick={() => open("fazenda")}>
+              <Plus size={18} />
+              Cadastrar fazenda
+            </Btn>
+          </Sheet>
+        ) : (
+          <EntryForm key={modal.kind} modal={modal} />
+        ))}
+    </Context.Provider>
+  );
+}
+const root = createRoot(document.getElementById("app")!);
+loadData()
+  .then((data) => root.render(<App initial={data} />))
+  .catch(() =>
+    root.render(
+      <main>
+        <h1>Não foi possível abrir os dados locais</h1>
+        <p>
+          Verifique o armazenamento do navegador. Seus dados anteriores não
+          foram substituídos.
+        </p>
+        <Btn onClick={() => location.reload()}>Tentar novamente</Btn>
+        <Btn
+          onClick={() => {
+            const raw = localStorage.getItem("agroleite-store");
+            if (raw) download(new Blob([raw]), "agroleite-anterior.json");
+          }}
+        >
+          Baixar cadastro anterior
+        </Btn>
+      </main>,
+    ),
+  );

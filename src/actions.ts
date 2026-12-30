@@ -1,0 +1,458 @@
+import {
+  meta,
+  day,
+  nowLocal,
+  id,
+  plusHours,
+  round,
+  move,
+  checkAnimal,
+  emptyFarm,
+  statusList,
+  shortage,
+  types,
+  validateMilk,
+  available,
+  blocked,
+  sum,
+  balance,
+  type Data,
+  type Farm,
+  type Animal,
+  type Money,
+} from "./domain.ts";
+import type { Modal } from "./context.ts";
+export const titles: Record<string, string> = {
+  fazenda: "Cadastrar fazenda",
+  editar: "Editar fazenda",
+  piquete: "Novo piquete",
+  animal: "Cadastrar animal",
+  cadastro: "Atualizar cadastro",
+  pesagem: "Nova pesagem",
+  evento: "Evento reprodutivo",
+  tratamento: "Manejo sanitário",
+  leite: "Registrar ordenha",
+  tarefa: "Agendar tarefa",
+  insumo: "Cadastrar item",
+  movimento: "Movimentar estoque",
+  dinheiro: "Lançamento financeiro",
+  venda: "Venda de leite",
+  dieta: "Nova dieta",
+  perfil: "Meu perfil",
+  baixa: "Alterar situação",
+  quitar: "Confirmar pagamento",
+  correcao: "Corrigir lançamento",
+};
+export function readForm(form: FormData) {
+  const get = (key: string) => String(form.get(key) ?? "").trim();
+  function n(key: string, positive = false, digits = 3) {
+    const s = get(key).replace(",", ".");
+    const x = Number(s);
+    if (
+      !Number.isFinite(x) ||
+      x < 0 ||
+      x > 1e10 ||
+      x !== round(x, digits) ||
+      (positive && !x)
+    )
+      throw Error(
+        "Confira os valores. Use até " +
+          digits +
+          " casas decimais e quantidades positivas.",
+      );
+    return x;
+  }
+  return { get, n };
+}
+export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
+  const { get, n } = readForm(form),
+    k = modal.kind;
+  const date = get("date") || day(),
+    by = get("by") || data.owner;
+  const base = meta(by, date),
+    animal = get("animal") || modal.animal || "";
+  if (!["tarefa", "perfil", "fazenda", "editar"].includes(k) && date > day())
+    throw Error("A data não pode estar no futuro.");
+  if (animal && !f.animals.some((a) => a.id === animal && a.status === "Ativo"))
+    throw Error("Confira o animal e a propriedade selecionada.");
+  if (
+    ["baixa", "cadastro", "evento", "pesagem", "tratamento"].includes(k) &&
+    !animal
+  )
+    throw Error("Selecione um animal.");
+  const requireField = (key: string) => {
+    const v = get(key);
+    if (!v) throw Error("Preencha todos os campos obrigatórios.");
+    return v;
+  };
+  function finance(
+    type: string,
+    category: string,
+    description: string,
+    amount: number,
+    ref = "",
+  ) {
+    if (!types.includes(type) || amount < 0.01 || !description.trim())
+      throw Error("Confira o tipo, o valor e a descrição.");
+    if (ref && f.finance.some((e) => e.ref === ref))
+      throw Error("Este registro já foi contabilizado.");
+    const entry: Money = {
+      ...meta(by, date),
+      type,
+      category,
+      description,
+      amount: round(amount),
+      ref,
+      party: get("party"),
+      center: get("center"),
+      method: get("method"),
+      due: get("due") || date,
+      paid: type === "Custo econômico" || get("pending") ? "" : date,
+      animal,
+    };
+    f.finance.push(entry);
+  }
+  switch (k) {
+    case "perfil":
+      data.owner = requireField("by");
+      break;
+    case "editar":
+    case "fazenda": {
+      const isNew = k === "fazenda" && !!f.name,
+        target = isNew ? emptyFarm() : f;
+      target.name = requireField("farm-name");
+      target.city = requireField("city");
+      target.state = requireField("state");
+      target.area = n("area");
+      if (get("by")) data.owner = get("by");
+      if (isNew) {
+        data.farms.push(target);
+        data.active = target.id;
+      }
+      break;
+    }
+    case "piquete":
+      f.paddocks.push({
+        ...base,
+        name: requireField("name"),
+        area: n("area", true),
+        grass: get("grass"),
+        limit: n("limit"),
+      });
+      break;
+    case "animal":
+    case "cadastro": {
+      const previous = f.animals.find((x) => x.id === animal);
+      const a: Animal = {
+        ...base,
+        ...previous,
+        tag: requireField("tag"),
+        name: get("name"),
+        breed: get("breed"),
+        sex: get("sex"),
+        birth: get("birth"),
+        lot: get("lot"),
+        category:
+          get("category") === "Outra" ? requireField("other") : get("category"),
+        origin: get("origin"),
+        price: n("price", false, 2),
+        status: "Ativo",
+        blood: get("blood"),
+        mother: get("mother"),
+        father: get("father"),
+        photo: get("photo") || previous?.photo,
+      };
+      checkAnimal(f, a);
+      if (previous) {
+        f.events.push({
+          ...base,
+          animal,
+          kind: "Alteração cadastral",
+          notes:
+            requireField("notes") +
+            " · Antes: " +
+            [
+              previous.tag,
+              previous.name,
+              previous.category,
+              previous.breed,
+              previous.lot,
+            ].join(" / "),
+        });
+        Object.assign(previous, a);
+      } else f.animals.push(a);
+      if (n("weight"))
+        f.events.push({
+          ...meta(by, date),
+          kind: "Pesagem",
+          animal: a.id,
+          notes: "",
+          weight: n("weight", true),
+        });
+      break;
+    }
+    case "baixa": {
+      const a = f.animals.find((a) => a.id === animal)!;
+      if (!statusList.slice(1).includes(get("status")))
+        throw Error("Situação inválida.");
+      a.status = requireField("status");
+      f.events.push({
+        ...base,
+        animal,
+        kind: a.status,
+        notes: requireField("notes"),
+      });
+      break;
+    }
+    case "pesagem":
+    case "evento": {
+      const kind = k === "pesagem" ? "Pesagem" : requireField("kind");
+      f.events.push({
+        ...base,
+        animal,
+        kind,
+        weight: k === "pesagem" ? n("weight", true) : undefined,
+        notes: get("notes"),
+        due: get("due"),
+      });
+      if (get("due"))
+        f.tasks.push({
+          ...meta(by, get("due")),
+          title: "Acompanhar " + kind.toLowerCase(),
+          animal,
+          done: false,
+        });
+      if (kind === "Secagem" || kind === "Início de lactação") {
+        const a = f.animals.find((a) => a.id === animal)!;
+        if (a.sex !== "Fêmea") throw Error("Selecione uma fêmea.");
+        a.category = kind === "Secagem" ? "Vaca seca" : "Vaca em lactação";
+      }
+      break;
+    }
+    case "tratamento": {
+      const first = requireField("start"),
+        last = requireField("last");
+      if (
+        !Number.isFinite(Date.parse(first)) ||
+        last < first ||
+        first > nowLocal()
+      )
+        throw Error("Confira a primeira e a última aplicação.");
+      if (!get("days") || !get("meat"))
+        throw Error(
+          "Informe as carências da prescrição em horas. Use 0 somente quando indicado.",
+        );
+      const until = plusHours(last, n("days")),
+        meatUntil = plusHours(last, n("meat"));
+      f.health.push({
+        ...meta(by, first),
+        first,
+        last,
+        animal,
+        kind: get("kind"),
+        drug: requireField("medicine"),
+        ingredient: get("ingredient"),
+        dose: get("dose"),
+        route: get("route"),
+        notes: get("notes"),
+        until,
+        meatUntil,
+      });
+      if (get("due"))
+        f.tasks.push({
+          ...meta(by, get("due")),
+          title: "Retorno · " + get("medicine"),
+          animal,
+          done: false,
+        });
+      break;
+    }
+    case "leite": {
+      const batch = id(),
+        all = form.getAll("batch").map(String),
+        list = all.length ? all : [animal];
+      if (!list[0] || (get("group") && !all.length))
+        throw Error("Escolha uma vaca ou informe os volumes por animal.");
+      for (const a of list) {
+        const suffix = all.length ? "-" + a : "",
+          at = requireField("time"),
+          liters = n("liters" + suffix, true);
+        const withheld = blocked(f, a, at);
+        const m = {
+          ...meta(by, at),
+          animal: a,
+          shift: get("shift"),
+          liters,
+          discard: withheld ? liters : n("discard" + suffix),
+          reason: withheld ? "Carência sanitária" : get("reason" + suffix),
+          internal: withheld ? 0 : n("internal" + suffix),
+          batch,
+        };
+        validateMilk(f, m);
+        f.milk.push(m);
+      }
+      break;
+    }
+    case "tarefa":
+      f.tasks.push({
+        ...base,
+        title: requireField("title"),
+        done: false,
+        animal,
+      });
+      break;
+    case "insumo": {
+      const item = {
+        ...base,
+        name: requireField("name"),
+        kind: get("kind"),
+        unit: get("unit"),
+        minimum: n("minimum"),
+        expires: get("expires"),
+        lot: get("lot"),
+      };
+      if (
+        f.stock.some(
+          (s) =>
+            s.name.toLowerCase() === item.name.toLowerCase() &&
+            s.lot === item.lot,
+        )
+      )
+        throw Error("Item e lote já cadastrados. Use Movimentar estoque.");
+      f.stock.push(item);
+      if (n("qty"))
+        move(f, {
+          ...meta(by, date),
+          item: item.id,
+          kind: "Saldo inicial",
+          qty: n("qty", true),
+          price: n("price", false, 4),
+          lot: "",
+          animal: "",
+          notes: "",
+        });
+      break;
+    }
+    case "movimento": {
+      const item = f.stock.find((s) => s.id === get("feed"))!,
+        kind = get("kind"),
+        qty = n("qty", true),
+        input = kind === "Compra" || kind === "Entrada";
+      if (!["Compra", "Consumo", "Perda", "Entrada"].includes(kind))
+        throw Error("Operação inválida.");
+      if (!item) throw Error("Selecione o item de estoque.");
+      if (kind === "Consumo" && item.expires && item.expires < date)
+        throw Error("Lote vencido. Verifique a validade.");
+      const m = {
+        ...base,
+        item: item.id,
+        qty: input ? qty : -qty,
+        price: n("price", kind === "Compra", 4),
+        kind,
+        animal,
+        lot: get("lot"),
+        notes: get("notes"),
+      };
+      move(f, m);
+      if (kind === "Compra")
+        finance(
+          "Despesa",
+          item.kind,
+          "Compra · " + item.name,
+          qty * m.price,
+          "estoque:" + m.id,
+        );
+      break;
+    }
+    case "dieta": {
+      const items = f.stock
+        .filter((s) => get("item-" + s.id))
+        .map((s) => {
+          if (s.unit !== "kg")
+            throw Error("Use ingredientes em kg nesta formulação.");
+          return {
+            item: s.id,
+            quantity: n("item-" + s.id, true),
+            unitCost: balance(f, s.id, date).price,
+          };
+        });
+      if (!items.length) throw Error("Informe ao menos um ingrediente em kg.");
+      f.diets.push({
+        ...base,
+        name: requireField("name"),
+        group: requireField("group"),
+        items,
+      });
+      break;
+    }
+    case "venda": {
+      const liters = n("liters", true),
+        price = n("price", true, 4),
+        customer = requireField("party");
+      const toDate =
+        sum(
+          f.milk.filter((m) => m.date.slice(0, 10) <= date),
+          (m) => available(f, m),
+        ) -
+        sum(
+          f.sales.filter((s) => s.date <= date),
+          (s) => s.liters,
+        );
+      if (shortage(f))
+        throw Error(
+          "O histórico contém entrega acima do volume liberado. Revise as entregas e os tratamentos antes de prosseguir.",
+        );
+      if (liters > round(toDate, 3) || f.sales.some((s) => s.date > date))
+        throw Error(
+          "Confira a data e o saldo de leite disponível até a entrega.",
+        );
+      f.sales.push({ ...base, customer, liters, price });
+      finance(
+        "Receita",
+        "Leite",
+        "Venda de leite · " + customer,
+        liters * price,
+        "venda:" + base.id,
+      );
+      break;
+    }
+    case "dinheiro":
+      finance(
+        get("ftype"),
+        requireField("category"),
+        requireField("description"),
+        n("value", true, 2),
+      );
+      break;
+    case "quitar": {
+      const e = f.finance.find((x) => x.id === modal.item);
+      if (!e || e.paid || e.type === "Custo econômico" || date < e.date)
+        throw Error("Confira a data do pagamento e a situação da conta.");
+      e.paid = date;
+      e.method = get("method");
+      break;
+    }
+    case "correcao": {
+      const e = f.finance.find((x) => x.id === modal.item);
+      if (!e || e.ref) throw Error("Corrija a operação de origem.");
+      const before = e.amount;
+      e.amount = n("value", true, 2);
+      f.audit.push({
+        id: id(),
+        at: base.at,
+        by: base.by,
+        text:
+          e.description +
+          " · " +
+          before +
+          " para " +
+          e.amount +
+          " · " +
+          requireField("notes"),
+      });
+      break;
+    }
+    default:
+      throw Error("Ação indisponível.");
+  }
+}
