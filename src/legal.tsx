@@ -44,34 +44,46 @@ export function Legal({ privacy }: { privacy: boolean }) {
             </a>
             .
           </p>
-          <h2>Dados no aparelho</h2>
+          <h2>Dados no aparelho e permissões</h2>
           <p>
-            A opção Dados neste aparelho guarda os cadastros da fazenda, fotos e
-            lançamentos no navegador. Qualquer pessoa que use o mesmo perfil do
-            navegador poderá abrir esses registros locais. A fazenda de exemplo
-            usa dados fictícios, mantidos apenas durante a visita. Os registros
-            de uma conta ficam separados do perfil local. A cópia offline de uma
-            conta fica no aparelho. A opção de reabrir sem conexão conserva a
-            identificação até o fim da sessão. Use apenas em aparelhos pessoais.
+            A opção Dados neste aparelho guarda os cadastros da fazenda, fotos,
+            comprovantes e lançamentos no navegador. Qualquer pessoa que use o
+            mesmo perfil do navegador poderá abrir esses registros locais. A
+            fazenda de exemplo usa dados fictícios, mantidos apenas durante a
+            visita. Os registros de uma conta ficam separados do perfil local. A
+            cópia offline de uma conta fica no aparelho. A opção de reabrir sem
+            conexão conserva a identificação até o fim da sessão. Use apenas em
+            aparelhos pessoais.
           </p>
-          <h2>Infraestrutura e finalidade</h2>
+          <p>
+            O acesso à câmera, quando autorizado por você, serve exclusivamente
+            para ler QR Codes e códigos de barras de brincos localmente no
+            aparelho; nenhuma imagem ou vídeo da câmera é gravado ou enviado ao
+            servidor. As notificações no aparelho são opcionais, configuráveis
+            por categoria e podem ser pausadas a qualquer momento.
+          </p>
+          <h2>Infraestrutura, finalidade e base legal (LGPD)</h2>
           <p>
             O Cloudflare Pages hospeda o app. O Cloudflare D1 armazena a
-            identificação, sessões, datas de acesso, solicitações de suporte e
-            os registros sincronizados das fazendas, incluindo fotos, rebanho,
-            estoque e finanças. Os usuários convidados veem os dados conforme o
-            perfil dado pelo titular. Google, Firebase e Cloudflare podem
-            processar informações fora do Brasil. Os dados são usados para a
-            prestação do serviço, atendimento e proteção das contas.
+            identificação, sessões, datas de acesso, planos, conferência de
+            pagamentos (sem dados de cartão de crédito), solicitações de suporte
+            e os registros sincronizados das fazendas, incluindo fotos de
+            animais, comprovantes anexados (imagens ou PDF), rebanho, manejo de
+            pastagens, estoque e finanças. Os usuários convidados veem apenas os
+            dados permitidos pelo perfil atribuído pelo titular; perfis sem
+            acesso financeiro não recebem valores nem comprovantes. Google,
+            Firebase e Cloudflare podem processar informações fora do Brasil. O
+            tratamento segue a Lei nº 13.709/2018 (LGPD) para execução do
+            serviço contratado, atendimento ao titular e proteção contra abuso.
           </p>
           <p>
             Cookies técnicos preservam a sessão e conferem o retorno do Google.
             Para reduzir abuso, usamos no controle de tentativas uma
             representação codificada e temporária do endereço de rede ou e-mail.
-            O app guarda a escolha de tema e os arquivos públicos necessários ao
-            uso sem internet.
+            O app guarda as preferências de tema e notificações e os arquivos
+            públicos necessários ao uso sem internet.
           </p>
-          <h2>Conservação e seus direitos</h2>
+          <h2>Conservação e direitos do titular</h2>
           <p>
             Os desafios do Google expiram em dez minutos. Sessões com Google
             duram até sete dias e sessões por senha até uma hora. Use Sair de
@@ -80,46 +92,59 @@ export function Legal({ privacy }: { privacy: boolean }) {
             cópia dos dados ali.
           </p>
           <p>
-            Em Meu perfil, exporte seus registros e as informações de acesso,
-            solicite correção, esclarecimentos ou exclusão. Pedidos são
-            registrados para análise da titularidade e das obrigações de guarda.
-            A equipe acompanha o pedido pelo próprio painel. A solicitação não
-            limpa automaticamente os navegadores ou cópias exportadas. Guarde
-            uma cópia segura antes de remover os dados locais.
+            Nos termos do art. 18 da LGPD, você pode exercer seus direitos de
+            confirmação de tratamento, acesso, portabilidade/exportação,
+            correção, esclarecimentos e eliminação diretamente em Meu perfil.
+            Pedidos são registrados para análise da titularidade e das
+            obrigações legais de guarda, com acompanhamento pelo próprio painel.
+            A solicitação não limpa automaticamente os navegadores ou cópias
+            exportadas; guarde uma cópia segura antes de remover os dados locais.
           </p>
         </>
       ) : (
         <>
           <h2>Finalidade do aplicativo</h2>
           <p>
-            O AgroLeite Gestão ajuda a organizar cadastros, manejos e contas de
-            propriedades leiteiras. Esta versão está em validação. Avalie os
-            resultados antes de tomar decisões e mantenha uma cópia dos
-            registros originais.
+            O AgroLeite Gestão apoia a gestão operacional, reprodutiva,
+            nutricional, de pastagens e financeira de propriedades leiteiras.
+            Avalie os resultados antes de tomar decisões zootécnicas ou
+            contábeis e mantenha a guarda dos documentos fiscais e registros
+            originais exigidos por lei.
           </p>
-          <h2>Uso responsável</h2>
+          <h2>Uso responsável e documentos</h2>
           <p>
-            Use uma conta própria e registre apenas dados que você tem
-            autorização para tratar. Não compartilhe credenciais. Restrinja o
-            acesso ao aparelho e proteja os arquivos exportados.
+            Use uma conta própria e registre apenas dados e comprovantes que
+            você tem autorização para tratar. Não compartilhe credenciais.
+            Restrinja o acesso ao aparelho e proteja os arquivos, relatórios e
+            etiquetas exportados. Os comprovantes anexados auxiliam a conferência
+            interna e não substituem a guarda legal de notas fiscais originais.
           </p>
-          <h2>Carência e indicadores</h2>
+          <h2>Carência, reprodução e indicadores</h2>
           <p>
-            Os cálculos dependem dos lançamentos e das datas informadas.
-            Confirme doses, carências e liberação com o médico-veterinário e a
-            documentação do produto. Os relatórios auxiliam a gestão e devem ser
-            conferidos com os registros contábeis da propriedade.
+            Os cálculos de carência sanitária, previsão de parto, secagem,
+            autonomia de silagem, rotação de piquetes e custos por litro
+            dependem da exatidão dos lançamentos e das datas informadas.
+            Confirme doses, carências, diagnósticos e protocolos com o
+            médico-veterinário e a bula do produto. Os relatórios auxiliam a
+            gestão e devem ser conferidos com a contabilidade da propriedade.
           </p>
-          <h2>Disponibilidade</h2>
+          <h2>Planos, vigência e disponibilidade</h2>
           <p>
-            Conexão é necessária para a primeira abertura, login, confirmação e
-            recuperação da conta. Limpar o navegador pode remover registros
-            locais. A tela de armazenamento informa onde os dados são mantidos.
+            Cada organização opera dentro dos limites de propriedades, animais e
+            equipe do plano vigente. Em caso de vencimento ou cancelamento, os
+            registros já salvos permanecem disponíveis para consulta e exportação
+            pelo titular até a regularização, sem exclusão automática imediata.
+            Conexão é necessária para a primeira abertura, login, sincronização
+            e recuperação da conta. Limpar o navegador pode remover registros
+            locais ainda não sincronizados.
           </p>
-          <h2>Suporte e acesso</h2>
+          <h2>Suporte e cobrança</h2>
           <p>
-            Envie solicitações por Meu perfil. Não há cobrança automática nesta
-            versão. A equipe não solicita sua senha por mensagem.
+            Envie solicitações de suporte, privacidade ou exclusão por Meu
+            perfil. Não há cobrança automática em cartão sem autorização prévia
+            do titular; eventuais assinaturas são conferidas pelos canais
+            oficiais informados no painel. A equipe nunca solicita sua senha por
+            mensagem.
           </p>
         </>
       )}

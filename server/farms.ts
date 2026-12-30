@@ -106,12 +106,15 @@ const needs: Record<string, TableKey[]> = {
   fazenda: [],
   editar: [],
   piquete: [],
+  piqueteManejo: ["paddocks", "paddockEvents"],
+  silo: ["stock"],
+  anexo: ["finance", "sales"],
   animal: ["animals"],
   cadastro: ["animals", "milk"],
   baixa: ["animals", "assets"],
   ativo: ["assets", "animals", "finance"],
   encerrarAtivo: ["assets"],
-  evento: ["animals"],
+  evento: ["animals", "events"],
   pesagem: ["animals"],
   tratamento: ["animals"],
   leite: ["animals", "health", "milk"],
@@ -177,7 +180,9 @@ async function readRows(
     sql.push(
       db
         .prepare(
-          "SELECT animal,content FROM attachments WHERE farm_id=? AND animal IS NOT NULL AND revision>?",
+          money
+            ? "SELECT animal,entry,delivery,name,content FROM attachments WHERE farm_id=? AND revision>?"
+            : "SELECT animal,NULL AS entry,NULL AS delivery,name,content FROM attachments WHERE farm_id=? AND animal IS NOT NULL AND revision>?",
         )
         .bind(a.id, since),
     );
@@ -206,14 +211,41 @@ async function readRows(
         .get(diet_id as string)
         ?.items.push(item as Farm["diets"][number]["items"][number]);
     }
-    const photos = new Map(
-      result[keys.length + 1].results.map((row) => [
-        row.animal,
-        row.content as string,
-      ]),
-    );
+    const photos = new Map<string, string>();
+    const entryReceipts = new Map<string, { name: string; content: string }>();
+    const deliveryReceipts = new Map<
+      string,
+      { name: string; content: string }
+    >();
+    for (const row of result[keys.length + 1].results) {
+      if (row.animal) photos.set(row.animal as string, row.content as string);
+      else if (row.entry)
+        entryReceipts.set(row.entry as string, {
+          name: (row.name as string) || "Comprovante",
+          content: row.content as string,
+        });
+      else if (row.delivery)
+        deliveryReceipts.set(row.delivery as string, {
+          name: (row.name as string) || "Comprovante",
+          content: row.content as string,
+        });
+    }
     for (const record of farm.animals)
       if (photos.has(record.id)) record.photo = photos.get(record.id);
+    for (const record of farm.finance) {
+      const rec = entryReceipts.get(record.id);
+      if (rec) {
+        record.receipt = rec.content;
+        record.receiptName = rec.name;
+      }
+    }
+    for (const record of farm.sales) {
+      const rec = deliveryReceipts.get(record.id);
+      if (rec) {
+        record.receipt = rec.content;
+        record.receiptName = rec.name;
+      }
+    }
   }
   return farm;
 }
@@ -244,6 +276,8 @@ function tableChange(
       if (!row[k] && (nullable as readonly string[]).includes(k)) return null;
       if (k === "done") return Number(!!row[k]);
       if (k === "weight") return row[k] ?? null;
+      if (k === "restDays") return row[k] ?? 28;
+      if (k === "headCount") return row[k] ?? 0;
       return row[k] ?? "";
     }),
   );
@@ -318,6 +352,44 @@ function persistRows(
                 c.base + 1,
                 animal.id,
                 animal.photo,
+              ),
+          );
+      }
+    if (key === "finance")
+      for (const entry of [...additions, ...updates]) {
+        if (entry.receipt)
+          sql.push(
+            db
+              .prepare(
+                "INSERT INTO attachments(farm_id,id,actor_id,revision,entry,name,content) VALUES(?,?,?,?,?,?,?) ON CONFLICT(farm_id,id) DO UPDATE SET name=excluded.name,content=excluded.content,actor_id=excluded.actor_id,revision=excluded.revision,updated_at=unixepoch()",
+              )
+              .bind(
+                c.farmId,
+                "entry:" + entry.id,
+                user.id,
+                c.base + 1,
+                entry.id,
+                (entry.receiptName as string) || "Comprovante",
+                entry.receipt,
+              ),
+          );
+      }
+    if (key === "sales")
+      for (const sale of [...additions, ...updates]) {
+        if (sale.receipt)
+          sql.push(
+            db
+              .prepare(
+                "INSERT INTO attachments(farm_id,id,actor_id,revision,delivery,name,content) VALUES(?,?,?,?,?,?,?) ON CONFLICT(farm_id,id) DO UPDATE SET name=excluded.name,content=excluded.content,actor_id=excluded.actor_id,revision=excluded.revision,updated_at=unixepoch()",
+              )
+              .bind(
+                c.farmId,
+                "delivery:" + sale.id,
+                user.id,
+                c.base + 1,
+                sale.id,
+                (sale.receiptName as string) || "Comprovante",
+                sale.receipt,
               ),
           );
       }

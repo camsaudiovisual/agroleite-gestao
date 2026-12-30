@@ -1,6 +1,16 @@
 import { assetKinds, economicCategories, maturity } from "./economics.ts";
+import {
+  DEFAULT_REST_DAYS,
+  paddockEventKinds,
+  siloQualities,
+} from "./pasture.ts";
+import {
+  DIAGNOSIS_AFTER_SERVICE,
+  DRY_OFF_BEFORE_CALVING,
+  GESTATION_DAYS,
+} from "./reproduction.ts";
 import { CivilDate } from "./CivilDate.tsx";
-import { useState, type ReactNode, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
 import {
   day,
   offsetDay,
@@ -14,18 +24,18 @@ import {
   units,
   types,
   plusHours,
+  dateBR,
   dateTime,
   brl,
   balance,
   num,
-  vol,
   type Animal,
 } from "./domain.ts";
 import { useFarm, type Modal } from "./context.ts";
-import { Blank, Btn, Line, Sheet } from "./ui.tsx";
+import { Blank, Btn, Sheet } from "./ui.tsx";
 import { titles } from "./actions.ts";
 import { saveEntry } from "./commands.ts";
-import { AlertTriangle, Check } from "lucide-react";
+import { AlertTriangle, Check, FileText, Paperclip, X } from "lucide-react";
 type Option = string | [string, string];
 type FieldProps = {
   name: string;
@@ -296,7 +306,13 @@ function Treatment() {
     </>
   );
 }
-function AnimalFields({ existing }: { existing?: Animal }) {
+function AnimalFields({
+  existing,
+  prefillTag,
+}: {
+  existing?: Animal;
+  prefillTag?: string;
+}) {
   const { f } = useFarm(),
     [category, setCategory] = useState(existing?.category || categories[0]);
   const possible = [
@@ -310,7 +326,12 @@ function AnimalFields({ existing }: { existing?: Animal }) {
   ];
   return (
     <>
-      <Field name="tag" label="Brinco" value={existing?.tag} required />
+      <Field
+        name="tag"
+        label="Brinco"
+        value={existing?.tag ?? prefillTag}
+        required
+      />
       <Field name="name" label="Nome" value={existing?.name} />
       <Field
         name="category"
@@ -546,6 +567,7 @@ function Movement() {
         <>
           <Field name="party" label="Fornecedor" />
           <Payment />
+          <ReceiptUpload label="Comprovante ou nota fiscal (opcional)" />
           <p className="hint full">
             A compra entra no caixa uma vez. O custo por litro considera o
             estoque consumido.
@@ -585,6 +607,15 @@ function AnimalSelect({
     />
   );
 }
+function loadImage(url: string) {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () =>
+      reject(Error("Não foi possível ler a imagem. Escolha outro arquivo."));
+    image.src = url;
+  });
+}
 async function readPhoto(file: File) {
   if (
     file.size > 2000000 ||
@@ -593,9 +624,7 @@ async function readPhoto(file: File) {
     throw Error("Escolha uma foto JPG, PNG ou WebP com até 2 MB.");
   const url = URL.createObjectURL(file);
   try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
+    const image = await loadImage(url);
     const canvas = document.createElement("canvas");
     for (const width of [1024, 800, 600, 400]) {
       const scale = Math.min(1, width / Math.max(image.width, image.height));
@@ -613,14 +642,291 @@ async function readPhoto(file: File) {
     URL.revokeObjectURL(url);
   }
 }
+async function readAttachment(
+  file: File,
+): Promise<{ content: string; name: string }> {
+  const name = file.name.slice(0, 120) || "Comprovante";
+  if (file.type === "application/pdf") {
+    if (file.size > 340000)
+      throw Error("Envie um PDF de até 340 KB ou uma foto do comprovante.");
+    const content = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(Error("Não foi possível ler o PDF."));
+      reader.readAsDataURL(file);
+    });
+    if (content.length > 480000)
+      throw Error("PDF excede o limite de armazenamento. Reduza o arquivo.");
+    return { content, name };
+  }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    throw Error("Envie um comprovante em JPG, PNG, WebP ou PDF.");
+  if (file.size > 5000000)
+    throw Error("Escolha uma imagem de comprovante com até 5 MB.");
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await loadImage(url);
+    const canvas = document.createElement("canvas");
+    for (const width of [1280, 1024, 800, 600]) {
+      const scale = Math.min(1, width / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const content = canvas.toDataURL("image/jpeg", 0.8);
+      if (content.length <= 220000) return { content, name };
+    }
+    throw Error("Não foi possível reduzir o comprovante. Tente outra foto.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+function ReceiptUpload({
+  label = "Comprovante (foto ou PDF)",
+  required = false,
+}: {
+  label?: string;
+  required?: boolean;
+}) {
+  const [picked, setPicked] = useState<{ name: string; preview?: string } | null>(
+    null,
+  );
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const preview = picked?.preview;
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [picked?.preview]);
+  return (
+    <div className="field full">
+      <span>
+        {label}
+        {required && " *"}
+      </span>
+      <div className="upload-box">
+        {picked?.preview ? (
+          <img className="upload-thumb" src={picked.preview} alt="" />
+        ) : picked ? (
+          <FileText size={24} />
+        ) : (
+          <Paperclip size={20} />
+        )}
+        <label className="upload-label">
+          <input
+            ref={inputRef}
+            name="receiptFile"
+            type="file"
+            required={required}
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) {
+                setPicked(null);
+                return;
+              }
+              if (file.type.startsWith("image/")) {
+                setPicked({
+                  name: file.name,
+                  preview: URL.createObjectURL(file),
+                });
+              } else {
+                setPicked({ name: file.name });
+              }
+            }}
+          />
+          <span>
+            {picked ? picked.name : "Escolher foto da câmera ou PDF (até 340 KB)"}
+          </span>
+        </label>
+        {picked && (
+          <button
+            type="button"
+            className="icon"
+            aria-label="Remover comprovante"
+            onClick={() => {
+              if (inputRef.current) inputRef.current.value = "";
+              setPicked(null);
+            }}
+          >
+            <X size={18} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+function ReproFields({ date }: { date: string }) {
+  const [kind, setKind] = useState("Cio");
+  const isService = kind === "Inseminação" || kind === "Monta natural";
+  const isDiag = kind === "Diagnóstico de gestação";
+  const expected = isService ? offsetDay(date, GESTATION_DAYS) : "";
+  const dryOff = expected ? offsetDay(expected, -DRY_OFF_BEFORE_CALVING) : "";
+  const diagDate = isService ? offsetDay(date, DIAGNOSIS_AFTER_SERVICE) : "";
+  return (
+    <>
+      <Field
+        name="kind"
+        label="Evento"
+        value={kind}
+        onChange={setKind}
+        options={[
+          "Cio",
+          "Inseminação",
+          "Monta natural",
+          "Diagnóstico de gestação",
+          "Parto",
+          "Aborto",
+          "Secagem",
+          "Início de lactação",
+        ]}
+      />
+      <Field name="notes" label="Resultado, reprodutor ou cria" />
+      <Field name="due" label="Próxima avaliação ou previsão" type="date" />
+      {isService && (
+        <div className="repro-preview full">
+          <div>
+            <small>Diagnóstico (+{DIAGNOSIS_AFTER_SERVICE}d)</small>
+            <strong>{dateBR(diagDate)}</strong>
+          </div>
+          <div>
+            <small>Secagem (-{DRY_OFF_BEFORE_CALVING}d)</small>
+            <strong>{dateBR(dryOff)}</strong>
+          </div>
+          <div>
+            <small>Parto previsto ({GESTATION_DAYS}d)</small>
+            <strong>{dateBR(expected)}</strong>
+          </div>
+        </div>
+      )}
+      {isDiag && (
+        <p className="hint full">
+          Se o diagnóstico for positivo e a previsão ficar em branco, o parto e
+          a secagem serão calculados pela última cobertura.
+        </p>
+      )}
+    </>
+  );
+}
+function StockFields() {
+  const [kind, setKind] = useState("Ingrediente");
+  return (
+    <>
+      <Field name="name" label="Nome do item" required />
+      <Field
+        name="kind"
+        label="Grupo"
+        value={kind}
+        onChange={setKind}
+        options={[
+          "Ingrediente",
+          "Volumoso",
+          "Ração",
+          "Medicamento",
+          "Vacina",
+          "Combustível",
+          "Material",
+        ]}
+      />
+      <Field name="unit" label="Unidade" options={units} />
+      <Field name="minimum" label="Estoque mínimo" type="number" />
+      <Field name="qty" label="Saldo inicial" type="number" />
+      <Field
+        name="price"
+        label="Custo unitário (R$)"
+        type="number"
+        step="0.0001"
+      />
+      <Field name="lot" label="Lote ou silo" />
+      <Field name="expires" type="date" label="Validade" />
+      {kind === "Volumoso" && (
+        <>
+          <Field
+            name="location"
+            label="Localização do silo"
+            placeholder="Ex.: Silo Trincheira Norte"
+          />
+          <Field
+            name="quality"
+            label="Qualidade do volumoso"
+            options={["", ...siloQualities]}
+          />
+        </>
+      )}
+    </>
+  );
+}
+function PaddockEventFields({
+  initialPaddock,
+  initialKind,
+}: {
+  initialPaddock?: string;
+  initialKind?: string;
+}) {
+  const { f } = useFarm();
+  const [kind, setKind] = useState<string>(initialKind || "Entrada");
+  const grazing = kind === "Entrada" || kind === "Saída";
+  return (
+    <>
+      <Field
+        name="paddock"
+        label="Piquete"
+        required
+        value={initialPaddock || f.paddocks[0]?.id || ""}
+        options={f.paddocks.map((p) => [p.id, p.name] as [string, string])}
+      />
+      <Field
+        name="kind"
+        label="Manejo"
+        value={kind}
+        onChange={setKind}
+        options={[...paddockEventKinds]}
+      />
+      {grazing ? (
+        <>
+          <Field
+            name="lot"
+            label="Lote ou categoria"
+            placeholder="Ex.: Lote 1 · Lactação"
+          />
+          <Field
+            name="headCount"
+            label="Quantidade de animais"
+            type="number"
+            step="1"
+            value={kind === "Entrada" ? "" : 0}
+          />
+        </>
+      ) : (
+        <>
+          <Field
+            name="product"
+            label="Insumo ou produto"
+            placeholder="Ex.: Ureia 45%, calcário"
+          />
+          <Field
+            name="dose"
+            label="Dose ou observação técnica"
+            placeholder="Ex.: 150 kg/ha"
+          />
+        </>
+      )}
+      <Field name="notes" label="Observações" full />
+    </>
+  );
+}
 export function EntryForm({ modal }: { modal: Modal }) {
   const { f, data, edit, open, close, notice, example, actor } = useFarm(),
     { kind: k, animal: a } = modal;
   const [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
-    [ftype, select] = useState(types[0]);
+    [ftype, select] = useState(types[0]),
+    [entryDate, setEntryDate] = useState(day);
   const existing = f.animals.find((x) => x.id === a),
-    expense = f.finance.find((x) => x.id === modal.item);
+    expense = f.finance.find((x) => x.id === modal.item),
+    stockItem = f.stock.find((x) => x.id === modal.item);
   const isFarm = ["fazenda", "editar"].includes(k),
     profile = k === "perfil",
     first = k === "fazenda",
@@ -631,7 +937,8 @@ export function EntryForm({ modal }: { modal: Modal }) {
     );
   const missing =
     (k === "leite" && !dairy(f).length) ||
-    (["evento", "pesagem", "tratamento"].includes(k) && !active(f).length);
+    (["evento", "pesagem", "tratamento"].includes(k) && !active(f).length) ||
+    (k === "piqueteManejo" && !f.paddocks.length);
   const noStock =
     (k === "movimento" && !f.stock.length) ||
     (k === "dieta" && !itemFields.length);
@@ -646,6 +953,12 @@ export function EntryForm({ modal }: { modal: Modal }) {
       const photo = form.get("photoFile");
       if (photo instanceof File && photo.size > 0)
         form.set("photo", await readPhoto(photo));
+      const receiptFile = form.get("receiptFile");
+      if (receiptFile instanceof File && receiptFile.size > 0) {
+        const { content, name } = await readAttachment(receiptFile);
+        form.set("receipt", content);
+        form.set("receiptName", name);
+      }
       await edit(heading, (farm, d) => saveEntry(farm, d, modal, form, actor));
       close();
       notice(
@@ -670,15 +983,29 @@ export function EntryForm({ modal }: { modal: Modal }) {
               ? "Cadastre um item de estoque" +
                 (k === "dieta" ? " em kg" : "") +
                 " antes de continuar."
-              : k === "leite"
-                ? "Cadastre uma vaca em lactação para registrar a ordenha."
-                : "Cadastre um animal ativo para continuar."}
+              : k === "piqueteManejo"
+                ? "Cadastre um piquete antes de registrar a rotação de pastagem."
+                : k === "leite"
+                  ? "Cadastre uma vaca em lactação para registrar a ordenha."
+                  : "Cadastre um animal ativo para continuar."}
           </Blank>
           <Btn
             className="primary wide"
-            onClick={() => open(noStock ? "insumo" : "animal")}
+            onClick={() =>
+              open(
+                noStock
+                  ? "insumo"
+                  : k === "piqueteManejo"
+                    ? "piquete"
+                    : "animal",
+              )
+            }
           >
-            {noStock ? "Cadastrar item" : "Cadastrar animal"}
+            {noStock
+              ? "Cadastrar item"
+              : k === "piqueteManejo"
+                ? "Novo piquete"
+                : "Cadastrar animal"}
           </Btn>
         </>
       ) : (
@@ -735,10 +1062,58 @@ export function EntryForm({ modal }: { modal: Modal }) {
                 />
                 <Field name="grass" label="Pastagem" />
                 <Field name="limit" label="Capacidade (UA/ha)" type="number" />
+                <Field
+                  name="restDays"
+                  label="Descanso recomendado (dias)"
+                  type="number"
+                  step="1"
+                  value={DEFAULT_REST_DAYS}
+                />
+              </>
+            )}
+            {k === "piqueteManejo" && (
+              <PaddockEventFields
+                initialPaddock={modal.item}
+                initialKind={modal.tab}
+              />
+            )}
+            {k === "silo" && stockItem && (
+              <>
+                <p className="hint full">
+                  {stockItem.name} {stockItem.lot ? "· " + stockItem.lot : ""}
+                </p>
+                <Field
+                  name="location"
+                  label="Localização do silo"
+                  value={stockItem.location || ""}
+                  placeholder="Ex.: Silo Trincheira Norte"
+                />
+                <Field
+                  name="quality"
+                  label="Qualidade do volumoso"
+                  value={stockItem.quality || ""}
+                  options={["", ...siloQualities]}
+                />
+                <Field
+                  name="minimum"
+                  label={"Estoque mínimo (" + stockItem.unit + ")"}
+                  type="number"
+                  value={stockItem.minimum}
+                />
+              </>
+            )}
+            {k === "anexo" && (
+              <>
+                <input
+                  type="hidden"
+                  name="targetType"
+                  value={modal.targetType || "entry"}
+                />
+                <ReceiptUpload required />
               </>
             )}
             {["animal", "cadastro"].includes(k) && (
-              <AnimalFields existing={existing} />
+              <AnimalFields existing={existing} prefillTag={modal.tag} />
             )}
             {k === "baixa" && (
               <>
@@ -771,62 +1146,11 @@ export function EntryForm({ modal }: { modal: Modal }) {
                 <Field name="notes" label="Observação" />
               </>
             )}
-            {k === "evento" && (
-              <>
-                <Field
-                  name="kind"
-                  label="Evento"
-                  options={[
-                    "Cio",
-                    "Inseminação",
-                    "Monta natural",
-                    "Diagnóstico de gestação",
-                    "Parto",
-                    "Aborto",
-                    "Secagem",
-                    "Início de lactação",
-                  ]}
-                />
-                <Field name="notes" label="Resultado, reprodutor ou cria" />
-                <Field
-                  name="due"
-                  label="Próxima avaliação ou previsão"
-                  type="date"
-                />
-              </>
-            )}
+            {k === "evento" && <ReproFields date={entryDate} />}
             {k === "tarefa" && (
               <Field name="title" label="Atividade" required />
             )}
-            {k === "insumo" && (
-              <>
-                <Field name="name" label="Nome do item" required />
-                <Field
-                  name="kind"
-                  label="Grupo"
-                  options={[
-                    "Ingrediente",
-                    "Volumoso",
-                    "Ração",
-                    "Medicamento",
-                    "Vacina",
-                    "Combustível",
-                    "Material",
-                  ]}
-                />
-                <Field name="unit" label="Unidade" options={units} />
-                <Field name="minimum" label="Estoque mínimo" type="number" />
-                <Field name="qty" label="Saldo inicial" type="number" />
-                <Field
-                  name="price"
-                  label="Custo unitário (R$)"
-                  type="number"
-                  step="0.0001"
-                />
-                <Field name="lot" label="Lote ou silo" />
-                <Field name="expires" type="date" label="Validade" />
-              </>
-            )}
+            {k === "insumo" && <StockFields />}
             {k === "movimento" && <Movement />}
             {k === "dieta" && (
               <>
@@ -906,7 +1230,12 @@ export function EntryForm({ modal }: { modal: Modal }) {
                 <Field name="center" label="Centro de custo" />
                 <Field name="party" label="Cliente ou fornecedor" />
                 <AnimalSelect optional />
-                {ftype !== "Custo econômico" && <Payment />}
+                {ftype !== "Custo econômico" && (
+                  <>
+                    <Payment />
+                    <ReceiptUpload label="Comprovante (opcional)" />
+                  </>
+                )}
               </>
             )}
             {k === "venda" && (
@@ -927,6 +1256,7 @@ export function EntryForm({ modal }: { modal: Modal }) {
                   required
                 />
                 <Payment />
+                <ReceiptUpload label="Comprovante da entrega (opcional)" />
                 <p className="hint full">
                   A venda também gera uma única receita no Financeiro.
                 </p>
@@ -938,6 +1268,7 @@ export function EntryForm({ modal }: { modal: Modal }) {
                   {expense?.description} · {brl(expense!.amount)}
                 </p>
                 <Field name="method" label="Forma de pagamento" />
+                <ReceiptUpload label="Comprovante do pagamento (opcional)" />
               </>
             )}
             {k === "correcao" && (
@@ -965,6 +1296,7 @@ export function EntryForm({ modal }: { modal: Modal }) {
               "venda",
               "dieta",
               "baixa",
+              "piqueteManejo",
             ].includes(k) && (
               <Field
                 name="date"
@@ -972,7 +1304,8 @@ export function EntryForm({ modal }: { modal: Modal }) {
                 type="date"
                 max={k === "tarefa" ? undefined : day()}
                 required
-                value={day()}
+                value={entryDate}
+                onChange={setEntryDate}
               />
             )}
             {actor && !profile && (

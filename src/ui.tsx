@@ -48,6 +48,7 @@ import {
 } from "./domain.ts";
 import { saveEntry } from "./commands.ts";
 import { useFarm, alerts } from "./context.ts";
+import { NotificationSettings } from "./FieldTools.tsx";
 import herdPhoto from "../assets/nelore.webp";
 import profilePhoto from "../assets/porto-feliz.webp";
 export function Cow({ size = 21 }) {
@@ -249,37 +250,51 @@ export function Sheet({
     </dialog>
   );
 }
-export function AlertList() {
+export function AlertList({
+  showControls = false,
+}: {
+  showControls?: boolean;
+}) {
   const { f, clock, open, close, money } = useFarm();
   const list = alerts(f, clock, money);
-  return list.length ? (
-    <div>
-      {list.map((a) => (
-        <Line
-          key={a.id}
-          title={
-            <span className="warn">
-              <AlertTriangle size={18} />
-              {a.title}
-            </span>
-          }
-          detail={a.description}
-          action={() => {
-            if (a.animal)
-              open("ficha", {
-                animal: a.animal,
-                tab: a.page === "ordenha" ? "Produção" : "Saúde",
-              });
-            else {
-              close();
-              location.hash = a.page;
-            }
-          }}
-        />
-      ))}
+  return (
+    <div className={showControls ? "stack" : undefined}>
+      {showControls && <NotificationSettings collapsible />}
+      {list.length ? (
+        <div>
+          {list.map((a) => (
+            <Line
+              key={a.id}
+              title={
+                <span className="warn">
+                  <AlertTriangle size={18} />
+                  {a.title}
+                </span>
+              }
+              detail={a.description}
+              action={() => {
+                if (a.animal)
+                  open("ficha", {
+                    animal: a.animal,
+                    tab:
+                      a.page === "ordenha"
+                        ? "Produção"
+                        : a.page === "reproducao"
+                          ? "Reprodução"
+                          : "Saúde",
+                  });
+                else {
+                  close();
+                  location.hash = a.page;
+                }
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <Blank>Sem alertas de carência, reprodução, estoque ou vencimentos.</Blank>
+      )}
     </div>
-  ) : (
-    <Blank>Sem alertas de carência, estoque ou vencimentos.</Blank>
   );
 }
 export function Tasks({ short = false }: { short?: boolean }) {
@@ -487,6 +502,7 @@ export function QuickSheet() {
     ["tratamento", "Manejo sanitário", HeartPulse],
     ["pesagem", "Pesagem", Weight],
     ["movimento", "Alimentação", PackageOpen],
+    ["piqueteManejo", "Manejo de piquete", LandPlot],
     ["evento", "Reprodução", Heart],
     ["dinheiro", "Receita ou despesa", Wallet],
     ["tarefa", "Tarefa", ClipboardList],

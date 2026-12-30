@@ -64,6 +64,7 @@ export function mayWrite(
         "tratamento",
         "evento",
         "pesagem",
+        "piqueteManejo",
       ].includes(kind) ||
       (kind === "movimento" &&
         ["Consumo", "Perda"].includes(String(form.get("kind"))))
@@ -121,6 +122,17 @@ export function parseCommand(input: Record<string, unknown>): Command {
         !["animal", "cadastro"].includes(c.kind) ||
         v.length > 500000 ||
         !/^data:image\/(?:webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(v)
+      )
+        invalid();
+    } else if (k === "receipt") {
+      if (
+        !["dinheiro", "venda", "movimento", "quitar", "anexo"].includes(
+          c.kind,
+        ) ||
+        v.length > 480000 ||
+        !/^data:(?:image\/(?:webp|jpeg|png)|application\/pdf);base64,[A-Za-z0-9+/]+=*$/.test(
+          v,
+        )
       )
         invalid();
     } else if (v.length > (k === "notes" ? 1600 : 280)) invalid();

@@ -52,6 +52,8 @@ export type Money = RecordMeta & {
   ref: string;
   center: string;
   animal?: string;
+  receipt?: string;
+  receiptName?: string;
 };
 export type Stock = RecordMeta & {
   name: string;
@@ -60,6 +62,8 @@ export type Stock = RecordMeta & {
   kind: string;
   lot: string;
   expires: string;
+  location?: string;
+  quality?: string;
 };
 export type Movement = RecordMeta & {
   item: string;
@@ -87,11 +91,23 @@ export type Paddock = RecordMeta & {
   area: number;
   grass: string;
   limit: number;
+  restDays?: number;
+};
+export type PaddockEvent = RecordMeta & {
+  paddock: string;
+  kind: string;
+  lot: string;
+  headCount: number;
+  product: string;
+  dose: string;
+  notes: string;
 };
 export type Delivery = RecordMeta & {
   customer: string;
   liters: number;
   price: number;
+  receipt?: string;
+  receiptName?: string;
 };
 export type Diet = RecordMeta & {
   name: string;
@@ -126,6 +142,7 @@ export type Farm = {
   events: Event[];
   tasks: Task[];
   paddocks: Paddock[];
+  paddockEvents: PaddockEvent[];
   sales: Delivery[];
   diets: Diet[];
   audit: { at: string; by: string; text: string; id: string }[];
@@ -237,6 +254,7 @@ export const emptyFarm = (): Farm => ({
   events: [],
   tasks: [],
   paddocks: [],
+  paddockEvents: [],
   sales: [],
   diets: [],
   audit: [],

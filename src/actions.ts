@@ -1,9 +1,20 @@
 import { assetKinds, maturity } from "./economics.ts";
 import {
+  DEFAULT_REST_DAYS,
+  paddockEventKinds,
+  siloQualities,
+} from "./pasture.ts";
+import {
+  DIAGNOSIS_AFTER_SERVICE,
+  DRY_OFF_BEFORE_CALVING,
+  GESTATION_DAYS,
+} from "./reproduction.ts";
+import {
   meta as recordMeta,
   validDate,
   units,
   day,
+  offsetDay,
   nowLocal,
   id as generateId,
   plusHours,
@@ -29,6 +40,9 @@ export const titles: Record<string, string> = {
   fazenda: "Cadastrar fazenda",
   editar: "Editar fazenda",
   piquete: "Novo piquete",
+  piqueteManejo: "Manejo de piquete",
+  silo: "Atualizar silo",
+  anexo: "Anexar comprovante",
   animal: "Cadastrar animal",
   cadastro: "Atualizar cadastro",
   pesagem: "Nova pesagem",
@@ -113,12 +127,26 @@ export function submitEntry(
     if (!v) throw Error("Preencha todos os campos obrigatórios.");
     return v;
   };
+  const receiptData = () => {
+    const content = get("receipt");
+    if (!content) return null;
+    if (
+      content.length > 480000 ||
+      !/^data:(?:image\/(?:webp|jpeg|png)|application\/pdf);base64,[A-Za-z0-9+/]+=*$/.test(
+        content,
+      )
+    )
+      throw Error("Comprovante inválido. Envie JPG, PNG, WebP ou PDF.");
+    const name = get("receiptName").slice(0, 120) || "Comprovante";
+    return { receipt: content, receiptName: name };
+  };
   function finance(
     type: string,
     category: string,
     description: string,
     amount: number,
     ref = "",
+    attachReceipt = true,
   ) {
     if (
       !types.includes(type) ||
@@ -130,6 +158,7 @@ export function submitEntry(
       throw Error("Confira o tipo, o valor e a descrição.");
     if (ref && f.finance.some((e) => e.ref === ref))
       throw Error("Este registro já foi contabilizado.");
+    const rec = attachReceipt ? receiptData() : null;
     const entry: Money = {
       ...meta(by, date),
       type,
@@ -143,6 +172,7 @@ export function submitEntry(
       due: get("due") || date,
       paid: type === "Custo econômico" || get("pending") ? "" : date,
       animal,
+      ...(rec || {}),
     };
     f.finance.push(entry);
   }
@@ -179,8 +209,63 @@ export function submitEntry(
         area: n("area", true),
         grass: get("grass"),
         limit: n("limit"),
+        restDays: get("restDays")
+          ? n("restDays", false, 0)
+          : DEFAULT_REST_DAYS,
       });
       break;
+    case "piqueteManejo": {
+      const paddockId = get("paddock") || modal.item || "";
+      if (!f.paddocks.some((p) => p.id === paddockId))
+        throw Error("Selecione um piquete cadastrado.");
+      const kind = requireField("kind");
+      if (!(paddockEventKinds as readonly string[]).includes(kind))
+        throw Error("Tipo de manejo de pastagem inválido.");
+      const headCount = n("headCount", false, 0);
+      if (kind === "Entrada" && !get("lot") && !headCount)
+        throw Error("Informe o lote ou a quantidade de animais na entrada.");
+      f.paddockEvents ??= [];
+      f.paddockEvents.push({
+        ...base,
+        paddock: paddockId,
+        kind,
+        lot: get("lot"),
+        headCount,
+        product: get("product"),
+        dose: get("dose"),
+        notes: get("notes"),
+      });
+      break;
+    }
+    case "silo": {
+      const item = f.stock.find((s) => s.id === (modal.item || get("item")));
+      if (!item) throw Error("Item de estoque não encontrado.");
+      const quality = get("quality");
+      if (quality && !(siloQualities as readonly string[]).includes(quality))
+        throw Error("Qualidade inválida para o silo.");
+      item.location = get("location");
+      item.quality = quality;
+      if (get("minimum") !== "") item.minimum = n("minimum");
+      break;
+    }
+    case "anexo": {
+      const rec = receiptData();
+      if (!rec) throw Error("Selecione um comprovante para anexar.");
+      const targetType = get("targetType") || "entry";
+      const targetId = modal.item || get("item");
+      if (targetType === "delivery") {
+        const sale = f.sales.find((s) => s.id === targetId);
+        if (!sale) throw Error("Entrega de leite não encontrada.");
+        sale.receipt = rec.receipt;
+        sale.receiptName = rec.receiptName;
+      } else if (targetType === "entry") {
+        const entry = f.finance.find((e) => e.id === targetId);
+        if (!entry) throw Error("Lançamento financeiro não encontrado.");
+        entry.receipt = rec.receipt;
+        entry.receiptName = rec.receiptName;
+      } else throw Error("Destino do comprovante inválido.");
+      break;
+    }
     case "animal":
     case "cadastro": {
       const previous = f.animals.find((x) => x.id === animal);
@@ -282,18 +367,66 @@ export function submitEntry(
         ].includes(kind)
       )
         throw Error("Evento reprodutivo inválido.");
+      const due = get("due"),
+        notes = get("notes");
+      let expectedCalving = "";
+      if (kind === "Diagnóstico de gestação" && !/negativ|vazi/i.test(notes)) {
+        if (due) expectedCalving = due;
+        else {
+          const prior = f.events
+            .filter((e) => e.animal === animal && e.date <= date)
+            .slice()
+            .sort((a, b) => a.date.localeCompare(b.date));
+          const lastEnd = prior
+            .slice()
+            .reverse()
+            .find((e) => e.kind === "Parto" || e.kind === "Aborto")?.date;
+          const lastService = prior
+            .slice()
+            .reverse()
+            .find(
+              (e) =>
+                (e.kind === "Inseminação" || e.kind === "Monta natural") &&
+                (!lastEnd || e.date > lastEnd),
+            );
+          if (lastService)
+            expectedCalving = offsetDay(lastService.date, GESTATION_DAYS);
+        }
+      }
       f.events.push({
         ...base,
         animal,
         kind,
         weight: k === "pesagem" ? n("weight", true) : undefined,
-        notes: get("notes"),
-        due: get("due"),
+        notes,
+        due: due || expectedCalving,
       });
-      if (get("due"))
+      if (expectedCalving && expectedCalving >= date) {
         f.tasks.push({
-          ...meta(by, get("due")),
+          ...meta(by, expectedCalving),
+          title: "Previsão de parto",
+          animal,
+          done: false,
+        });
+        const dryOff = offsetDay(expectedCalving, -DRY_OFF_BEFORE_CALVING);
+        if (dryOff >= date)
+          f.tasks.push({
+            ...meta(by, dryOff),
+            title: "Secagem prevista",
+            animal,
+            done: false,
+          });
+      } else if (due)
+        f.tasks.push({
+          ...meta(by, due),
           title: "Acompanhar " + kind.toLowerCase(),
+          animal,
+          done: false,
+        });
+      else if (kind === "Inseminação" || kind === "Monta natural")
+        f.tasks.push({
+          ...meta(by, offsetDay(date, DIAGNOSIS_AFTER_SERVICE)),
+          title: "Diagnóstico de gestação",
           animal,
           done: false,
         });
@@ -415,6 +548,9 @@ export function submitEntry(
         ].includes(get("kind"))
       )
         throw Error("Confira o grupo e a unidade do estoque.");
+      const quality = get("quality");
+      if (quality && !(siloQualities as readonly string[]).includes(quality))
+        throw Error("Qualidade inválida para o volumoso.");
       const item = {
         ...base,
         name: requireField("name"),
@@ -423,6 +559,8 @@ export function submitEntry(
         minimum: n("minimum"),
         expires: get("expires"),
         lot: get("lot"),
+        location: get("location"),
+        quality,
       };
       if (
         f.stock.some(
@@ -522,13 +660,15 @@ export function submitEntry(
         throw Error(
           "Confira a data e o saldo de leite disponível até a entrega.",
         );
-      f.sales.push({ ...base, customer, liters, price });
+      const rec = receiptData();
+      f.sales.push({ ...base, customer, liters, price, ...(rec || {}) });
       finance(
         "Receita",
         "Leite",
         "Venda de leite · " + customer,
         liters * price,
         "venda:" + base.id,
+        false,
       );
       break;
     }
@@ -621,6 +761,11 @@ export function submitEntry(
         throw Error("Confira a data do pagamento e a situação da conta.");
       e.paid = date;
       e.method = get("method");
+      const rec = receiptData();
+      if (rec) {
+        e.receipt = rec.receipt;
+        e.receiptName = rec.receiptName;
+      }
       break;
     }
     case "correcao": {

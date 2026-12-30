@@ -13,6 +13,7 @@ type Manifest = { farms: Access[]; invitations: Invitation[] };
 export function mergeFarm(local: Farm | undefined, remote: Snapshot) {
   if (!local || !remote.since) return remote.farm;
   const merged = remote.farm;
+  merged.paddockEvents ??= [];
   for (const key of Object.keys(merged) as (keyof Farm)[]) {
     const records = merged[key];
     const prior = local[key];
@@ -23,6 +24,17 @@ export function mergeFarm(local: Farm | undefined, remote: Snapshot) {
       const old = map.get(row.id);
       if (key === "animals" && old && "photo" in old && !("photo" in row))
         map.set(row.id, { ...row, photo: old.photo } as typeof row);
+      else if (
+        (key === "finance" || key === "sales") &&
+        old &&
+        "receipt" in old &&
+        !("receipt" in row)
+      )
+        map.set(row.id, {
+          ...row,
+          receipt: old.receipt,
+          receiptName: (old as { receiptName?: string }).receiptName,
+        } as typeof row);
       else map.set(row.id, row);
     }
     (merged[key] as unknown[]) = [...map.values()];

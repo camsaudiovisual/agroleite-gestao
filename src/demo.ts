@@ -80,6 +80,8 @@ export function demo() {
     unit: "kg",
     minimum: 280,
     lot: "Silo 1",
+    location: "Silo Trincheira Norte",
+    quality: "Boa",
     expires: "",
   };
   f.stock.push(feed);
@@ -103,6 +105,84 @@ export function demo() {
       animal: "",
       notes: "",
       lot: "Lote 1",
+    },
+  );
+  f.diets.push({
+    ...booking(past),
+    name: "Lactação Alta",
+    group: "Lote 1",
+    items: [{ item: feed.id, quantity: 28, unitCost: 0.32 }],
+  });
+  const p1 = {
+    ...booking(past),
+    name: "Piquete 1 · Baixada",
+    area: 2.5,
+    grass: "Mombaça",
+    limit: 4,
+    restDays: 28,
+  };
+  const p2 = {
+    ...booking(past),
+    name: "Piquete 2 · Morro",
+    area: 3.0,
+    grass: "Tifton 85",
+    limit: 4.5,
+    restDays: 25,
+  };
+  f.paddocks.push(p1, p2);
+  f.paddockEvents.push(
+    {
+      ...booking(offsetDay(today, -3)),
+      paddock: p1.id,
+      kind: "Entrada",
+      lot: "Lote 1",
+      headCount: 12,
+      product: "",
+      dose: "",
+      notes: "Pastejo rotacionado",
+    },
+    {
+      ...booking(offsetDay(today, -12)),
+      paddock: p2.id,
+      kind: "Saída",
+      lot: "Lote 1",
+      headCount: 12,
+      product: "",
+      dose: "",
+      notes: "",
+    },
+    {
+      ...booking(offsetDay(today, -10)),
+      paddock: p2.id,
+      kind: "Adubação",
+      lot: "",
+      headCount: 0,
+      product: "Ureia 45%",
+      dose: "120 kg/ha",
+      notes: "Cobertura pós-pastejo",
+    },
+  );
+  f.events.push(
+    {
+      ...booking(offsetDay(today, -35)),
+      animal: f.animals[0].id,
+      kind: "Inseminação",
+      notes: "Touro Holandês #14",
+      due: "",
+    },
+    {
+      ...booking(offsetDay(today, -225)),
+      animal: f.animals[1].id,
+      kind: "Inseminação",
+      notes: "Touro Girolando #09",
+      due: "",
+    },
+    {
+      ...booking(offsetDay(today, -180)),
+      animal: f.animals[1].id,
+      kind: "Diagnóstico de gestação",
+      notes: "Positivo",
+      due: offsetDay(today, 58),
     },
   );
   for (const [type, description, amount] of [

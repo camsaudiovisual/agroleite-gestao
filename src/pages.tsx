@@ -1,19 +1,26 @@
 import { AssistantPage } from "./AssistantPage.tsx";
 import { Economics } from "./EconomicsPanel.tsx";
 import { cashEntries } from "./economics.ts";
+import { cowReproduction, reproductionSummary } from "./reproduction.ts";
+import { forageSummary, pastureSummary } from "./pasture.ts";
+import { dietSummaryText, exportDietFile } from "./dietExport.ts";
+import { NotificationSettings } from "./FieldTools.tsx";
 import { RangeDate, ReportExport } from "./ReportExport.tsx";
 import { TeamPanel } from "./team.tsx";
 import { AccountPanel } from "./access.tsx";
 import { useState, type ReactNode } from "react";
 import {
   Check,
-  ChevronRight,
-  Search,
+  Copy,
   Download,
+  FileCheck,
+  FileSpreadsheet,
+  FileText,
+  Paperclip,
   Printer,
-  Plus,
-  ArrowRight,
-  NotebookPen,
+  QrCode,
+  Search,
+  SlidersHorizontal,
 } from "lucide-react";
 import {
   active,
@@ -143,24 +150,168 @@ function Farms() {
         )}
       </Panel>
       <TeamPanel />
-      {f.name && (
-        <Panel
-          title={"Piquetes de " + f.name}
-          actions={<Add kind="piquete" label="Novo piquete" />}
-        >
-          <Rows
-            rows={f.paddocks}
-            empty="Nenhum piquete cadastrado."
-            render={(p) => (
-              <Line
-                title={p.name}
-                detail={join(p.grass, !!p.limit && num(p.limit) + " UA/ha")}
-                end={num(p.area, 3) + " ha"}
+      {f.name &&
+        (() => {
+          const pasture = pastureSummary(f);
+          return (
+            <Panel
+              title={"Rotação de pastagens · " + f.name}
+              actions={<Add kind="piquete" label="Novo piquete" />}
+            >
+              {!!pasture.items.length && (
+                <div className="metrics" style={{ marginBottom: 14 }}>
+                  <Metric name="Ocupados" value={String(pasture.occupied)} />
+                  <Metric name="Em descanso" value={String(pasture.resting)} />
+                  <Metric name="Prontos" value={String(pasture.ready)} />
+                </div>
+              )}
+              <Rows
+                rows={pasture.items.map((item) => ({
+                  ...item,
+                  id: item.paddock.id,
+                }))}
+                empty="Nenhum piquete cadastrado."
+                render={(item) => {
+                  const p = item.paddock;
+                  const stateLabel =
+                    item.state === "ocupado"
+                      ? "Ocupado"
+                      : item.state === "descanso"
+                        ? "Em descanso"
+                        : "Pronto";
+                  const badgeClass =
+                    item.state === "pronto"
+                      ? "badge"
+                      : item.state === "ocupado"
+                        ? "badge amber"
+                        : "badge muted";
+                  const pct =
+                    item.state === "descanso" && item.restTarget > 0
+                      ? Math.min(100, Math.round((item.restDays / item.restTarget) * 100))
+                      : item.state === "ocupado"
+                        ? Math.min(100, Math.round((item.occupiedDays / 7) * 100))
+                        : 100;
+                  const meterTone =
+                    item.state === "ocupado"
+                      ? item.occupiedDays > 7
+                        ? "danger"
+                        : "amber"
+                      : "";
+                  return (
+                    <div className="paddock-card">
+                      <div className="paddock-head">
+                        <div className="title">
+                          <strong>
+                            {p.name} · {num(p.area, 2)} ha
+                          </strong>
+                          <small>
+                            {join(
+                              p.grass,
+                              !!p.limit && num(p.limit) + " UA/ha",
+                              "Meta descanso " + item.restTarget + "d",
+                            )}
+                          </small>
+                        </div>
+                        <span className={badgeClass}>{stateLabel}</span>
+                      </div>
+                      <div className="meter" aria-hidden>
+                        <span
+                          className={meterTone}
+                          style={{ width: pct + "%" }}
+                        />
+                      </div>
+                      <div className="paddock-meta">
+                        <small>
+                          {item.state === "ocupado"
+                            ? join(
+                                item.lot || "Lote em pastejo",
+                                !!item.headCount &&
+                                  item.headCount + " cabeças",
+                                item.stockingRate !== null &&
+                                  num(item.stockingRate, 1) + " cab/ha",
+                                item.occupiedDays +
+                                  (item.occupiedDays === 1
+                                    ? " dia ocupado"
+                                    : " dias ocupados"),
+                              )
+                            : item.state === "descanso"
+                              ? join(
+                                  item.restDays +
+                                    " de " +
+                                    item.restTarget +
+                                    " dias de descanso",
+                                  item.readyDate &&
+                                    "Liberação em " + dateBR(item.readyDate),
+                                )
+                              : item.lastGrazing
+                                ? "Descanso concluído (" +
+                                  item.restDays +
+                                  " dias)"
+                                : "Pronto para entrada de lote"}
+                          {item.lastFertilization &&
+                            " · " +
+                              item.lastFertilization.kind +
+                              " em " +
+                              dateBR(item.lastFertilization.date) +
+                              (item.lastFertilization.product
+                                ? " (" +
+                                  join(
+                                    item.lastFertilization.product,
+                                    item.lastFertilization.dose,
+                                  ) +
+                                  ")"
+                                : "")}
+                        </small>
+                        {canWrite("piqueteManejo") && (
+                          <Btn
+                            className="compact"
+                            onClick={() =>
+                              open("piqueteManejo", {
+                                item: p.id,
+                                tab:
+                                  item.state === "ocupado"
+                                    ? "Saída"
+                                    : "Entrada",
+                              })
+                            }
+                          >
+                            {item.state === "ocupado"
+                              ? "Registrar saída"
+                              : "Registrar manejo"}
+                          </Btn>
+                        )}
+                      </div>
+                      {!!item.events.length && (
+                        <details className="paddock-history">
+                          <summary>
+                            Histórico de manejo ({item.events.length})
+                          </summary>
+                          {item.events.slice(0, 6).map((ev) => (
+                            <Line
+                              key={ev.id}
+                              title={join(
+                                ev.kind,
+                                ev.lot,
+                                !!ev.headCount && ev.headCount + " cab.",
+                                ev.product,
+                              )}
+                              detail={join(
+                                dateBR(ev.date),
+                                ev.dose,
+                                ev.notes,
+                                ev.by,
+                              )}
+                            />
+                          ))}
+                        </details>
+                      )}
+                    </div>
+                  );
+                }}
               />
-            )}
-          />
-        </Panel>
-      )}
+            </Panel>
+          );
+        })()}
     </div>
   );
 }
@@ -190,17 +341,28 @@ function Herd() {
     >
       {!!f.animals.length && (
         <div className="filters">
-          <label className="search">
-            <Search size={19} />
-            <input
-              type="search"
-              id="search"
-              aria-label="Buscar no rebanho"
-              placeholder="Nome, brinco ou lote"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
+          <div className="search-row">
+            <label className="search">
+              <Search size={19} />
+              <input
+                type="search"
+                id="search"
+                aria-label="Buscar no rebanho"
+                placeholder="Nome, brinco ou lote"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <Btn
+              className="icon-btn"
+              title="Ler QR Code ou código de barras"
+              aria-label="Ler QR Code ou código de barras"
+              onClick={() => open("scanner")}
+            >
+              <QrCode size={20} />
+              <span className="scan-label">Ler QR</span>
+            </Btn>
+          </div>
           <select
             id="filter"
             aria-label="Situação"
@@ -443,19 +605,25 @@ export function AnimalSheet({ modal }: { modal: Modal }) {
                 </div>
               ))}
             </dl>
-            {enabled && canWrite("cadastro") && (
-              <div className="actions">
-                <Btn onClick={() => open("baixa", { animal: a.id })}>
-                  Alterar situação
-                </Btn>
-                <Btn
-                  className="primary"
-                  onClick={() => open("cadastro", { animal: a.id })}
-                >
-                  Editar cadastro
-                </Btn>
-              </div>
-            )}
+            <div className="actions">
+              <Btn onClick={() => open("etiqueta", { animal: a.id })}>
+                <QrCode size={18} />
+                Etiqueta QR
+              </Btn>
+              {enabled && canWrite("cadastro") && (
+                <>
+                  <Btn onClick={() => open("baixa", { animal: a.id })}>
+                    Alterar situação
+                  </Btn>
+                  <Btn
+                    className="primary"
+                    onClick={() => open("cadastro", { animal: a.id })}
+                  >
+                    Editar cadastro
+                  </Btn>
+                </>
+              )}
+            </div>
           </>
         )}
         {tab === "Produção" && (
@@ -493,29 +661,76 @@ export function AnimalSheet({ modal }: { modal: Modal }) {
             </p>
           </>
         )}
-        {["Reprodução", "Pesagens", "Movimentações"].includes(tab) && (
-          <>
-            {tab === "Pesagens"
-              ? add("pesagem", "Pesar animal")
-              : tab === "Reprodução"
-                ? add("evento", "Registrar evento")
-                : null}
-            <Rows
-              rows={selections}
-              render={(e) => (
-                <Line
-                  title={e.weight ? num(e.weight) + " kg" : e.kind}
-                  detail={join(
-                    dateBR(e.date),
-                    e.notes,
-                    e.by,
-                    e.due && "Previsão " + dateBR(e.due),
-                  )}
-                />
-              )}
-            />
-          </>
-        )}
+        {["Reprodução", "Pesagens", "Movimentações"].includes(tab) && (() => {
+          const repro = tab === "Reprodução" ? cowReproduction(f, a.id) : null;
+          return (
+            <>
+              {tab === "Pesagens"
+                ? add("pesagem", "Pesar animal")
+                : tab === "Reprodução"
+                  ? add("evento", "Registrar evento")
+                  : null}
+              {repro &&
+                (repro.averageInterval !== null ||
+                  repro.averageService !== null ||
+                  repro.expectedCalving ||
+                  repro.pendingDiagnosis) && (
+                  <div className="repro-preview" style={{ marginBottom: 16 }}>
+                    {repro.averageInterval !== null && (
+                      <div>
+                        <small>Intervalo entre partos</small>
+                        <strong>{num(repro.averageInterval, 1)} dias</strong>
+                      </div>
+                    )}
+                    {repro.averageService !== null && (
+                      <div>
+                        <small>Período de serviço</small>
+                        <strong>{num(repro.averageService, 1)} dias</strong>
+                      </div>
+                    )}
+                    {repro.expectedCalving && (
+                      <div>
+                        <small>
+                          Parto (
+                          {repro.expectedCalving.confirmed
+                            ? "confirmado"
+                            : "estimado"}
+                          )
+                        </small>
+                        <strong>{dateBR(repro.expectedCalving.expected)}</strong>
+                      </div>
+                    )}
+                    {repro.expectedCalving?.needsDryOff && (
+                      <div>
+                        <small>Secagem prevista</small>
+                        <strong>{dateBR(repro.expectedCalving.dryOff)}</strong>
+                      </div>
+                    )}
+                    {repro.pendingDiagnosis && (
+                      <div>
+                        <small>Diagnóstico pendente</small>
+                        <strong>{repro.pendingDiagnosis.daysSince} dias</strong>
+                      </div>
+                    )}
+                  </div>
+                )}
+              <Rows
+                rows={selections}
+                render={(e) => (
+                  <Line
+                    title={e.weight ? num(e.weight) + " kg" : e.kind}
+                    detail={join(
+                      dateBR(e.date),
+                      e.notes,
+                      e.by,
+                      e.due && "Previsão " + dateBR(e.due),
+                    )}
+                  />
+                )}
+              />
+            </>
+          );
+        })()}
         {tab === "Histórico" && (
           <Rows
             rows={history}
@@ -560,33 +775,278 @@ function HealthPage() {
   );
 }
 function Breeding() {
-  const { f } = useFarm();
+  const { f, open } = useFarm();
+  const today = day();
+  const repro = reproductionSummary(f, today);
   return (
-    <Panel
-      title="Eventos reprodutivos"
-      actions={<Add kind="evento" label="Registrar evento" />}
-    >
-      <Rows
-        rows={ordered(f.events.filter((x) => reproduction(x.kind)))}
-        render={(e) => (
-          <Line
-            title={join(animalName(f, e.animal), e.kind)}
-            detail={join(
-              dateBR(e.date),
-              e.notes,
-              e.by,
-              e.due && "Previsão " + dateBR(e.due),
-            )}
+    <div className="stack">
+      <Panel title="Indicadores reprodutivos">
+        <div className="metrics">
+          <Metric
+            name="Intervalo entre partos"
+            value={
+              repro.averageInterval === null
+                ? "Sem base"
+                : num(repro.averageInterval, 1) + " d"
+            }
           />
+          <Metric
+            name="Período de serviço"
+            value={
+              repro.averageService === null
+                ? "Sem base"
+                : num(repro.averageService, 1) + " d"
+            }
+          />
+          <Metric
+            name="Partos previstos"
+            value={String(repro.calvings.length)}
+          />
+        </div>
+        {!!repro.diagnoses.length && (
+          <div className="repro-group">
+            <h3 className="repro-subtitle">
+              Diagnósticos pendentes (30+ dias após cobertura)
+            </h3>
+            {repro.diagnoses.map((d) => (
+              <Line
+                key={d.animal}
+                title={d.name}
+                detail={"Cobertura em " + dateBR(d.serviceDate)}
+                end={
+                  <span className="end-stack">
+                    <span>{d.daysSince} dias</span>
+                    <span
+                      className={
+                        d.daysSince >= 60 ? "badge danger" : "badge amber"
+                      }
+                    >
+                      {d.daysSince >= 60 ? "Atrasado" : "Pendente"}
+                    </span>
+                  </span>
+                }
+                action={() =>
+                  open("ficha", { animal: d.animal, tab: "Reprodução" })
+                }
+              />
+            ))}
+          </div>
         )}
-      />
-    </Panel>
+        {!!repro.dryOffs.length && (
+          <div className="repro-group">
+            <h3 className="repro-subtitle">
+              Secagens previstas (60 dias antes do parto)
+            </h3>
+            {repro.dryOffs.map((c) => {
+              const overdue = c.dryOff < today;
+              const soon = !overdue && c.dryOff <= offsetDay(today, 14);
+              return (
+                <Line
+                  key={"dry-" + c.animal}
+                  title={c.name}
+                  detail={"Parto previsto em " + dateBR(c.expected)}
+                  end={
+                    <span className="end-stack">
+                      <span>{dateBR(c.dryOff)}</span>
+                      <span
+                        className={
+                          overdue
+                            ? "badge danger"
+                            : soon
+                              ? "badge amber"
+                              : "badge muted"
+                        }
+                      >
+                        {overdue
+                          ? "Atrasada"
+                          : soon
+                            ? "Próxima"
+                            : "Programada"}
+                      </span>
+                    </span>
+                  }
+                  action={() =>
+                    open("ficha", { animal: c.animal, tab: "Reprodução" })
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+        {!!repro.calvings.length && (
+          <div className="repro-group">
+            <h3 className="repro-subtitle">
+              Previsões de parto (gestação de 283 dias)
+            </h3>
+            {repro.calvings.map((c) => {
+              const overdue = c.expected < today;
+              const soon = !overdue && c.expected <= offsetDay(today, 15);
+              return (
+                <Line
+                  key={c.animal}
+                  title={c.name}
+                  detail={join(
+                    c.confirmed
+                      ? "Gestação confirmada"
+                      : "Estimativa por cobertura",
+                    c.needsDryOff && "Secar em " + dateBR(c.dryOff),
+                  )}
+                  end={
+                    <span className="end-stack">
+                      <span>{dateBR(c.expected)}</span>
+                      <span
+                        className={
+                          overdue
+                            ? "badge danger"
+                            : soon
+                              ? "badge amber"
+                              : c.confirmed
+                                ? "badge"
+                                : "badge muted"
+                        }
+                      >
+                        {overdue
+                          ? "Atrasada"
+                          : soon
+                            ? "Próxima"
+                            : c.confirmed
+                              ? "Confirmada"
+                              : "Estimada"}
+                      </span>
+                    </span>
+                  }
+                  action={() =>
+                    open("ficha", { animal: c.animal, tab: "Reprodução" })
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+      <Panel
+        title="Eventos reprodutivos"
+        actions={<Add kind="evento" label="Registrar evento" />}
+      >
+        <Rows
+          rows={ordered(f.events.filter((x) => reproduction(x.kind)))}
+          render={(e) => (
+            <Line
+              title={join(animalName(f, e.animal), e.kind)}
+              detail={join(
+                dateBR(e.date),
+                e.notes,
+                e.by,
+                e.due && "Previsão " + dateBR(e.due),
+              )}
+            />
+          )}
+        />
+      </Panel>
+    </div>
   );
 }
 function Feed() {
-  const { f, money } = useFarm();
+  const { f, money, open, canWrite, notice } = useFarm();
+  const [copiedDiet, setCopiedDiet] = useState("");
+  const forages = forageSummary(f);
   return (
     <div className="stack">
+      <Panel
+        title="Controle de silos e volumosos"
+        actions={<Add kind="insumo" label="Cadastrar volumoso" />}
+      >
+        <Rows
+          rows={forages.map((r) => ({ ...r, id: r.item.id }))}
+          empty="Cadastre silagem, feno ou outros itens do grupo Volumoso para acompanhar autonomia em dias, qualidade e perdas."
+          render={(r) => {
+            const pct =
+              r.autonomyDays !== null
+                ? Math.min(100, Math.round((r.autonomyDays / 45) * 100))
+                : 0;
+            const badgeClass =
+              r.status === "critico"
+                ? "badge danger"
+                : r.status === "atencao"
+                  ? "badge amber"
+                  : r.status === "confortavel"
+                    ? "badge"
+                    : "badge muted";
+            const statusText =
+              r.status === "critico"
+                ? "Crítico (<15d)"
+                : r.status === "atencao"
+                  ? "Atenção (<30d)"
+                  : r.status === "confortavel"
+                    ? "Confortável"
+                    : "Sem consumo";
+            const meterClass =
+              r.status === "critico"
+                ? "danger"
+                : r.status === "atencao"
+                  ? "amber"
+                  : "";
+            return (
+              <div className="paddock-card">
+                <div className="paddock-head">
+                  <div className="title">
+                    <strong>{join(r.item.name, r.item.lot)}</strong>
+                    <small>
+                      {join(
+                        num(r.quantity, 2) + " " + r.item.unit + " em estoque",
+                        r.item.location,
+                        r.item.quality && "Qualidade " + r.item.quality,
+                        r.losses > 0 &&
+                          "Perdas: " +
+                            num(r.losses, 2) +
+                            " " +
+                            r.item.unit +
+                            " (" +
+                            num(r.lossPercent, 1) +
+                            "%)",
+                      )}
+                    </small>
+                  </div>
+                  <span className="end-stack">
+                    <strong>
+                      {r.autonomyDays === null
+                        ? "—"
+                        : num(r.autonomyDays, 1) + " dias"}
+                    </strong>
+                    <span className={badgeClass}>{statusText}</span>
+                  </span>
+                </div>
+                {r.autonomyDays !== null && (
+                  <div className="meter" aria-hidden>
+                    <span className={meterClass} style={{ width: pct + "%" }} />
+                  </div>
+                )}
+                <div className="paddock-meta">
+                  <small>
+                    {r.dailyRate !== null
+                      ? r.basis +
+                        " · " +
+                        num(r.dailyRate, 2) +
+                        " " +
+                        r.item.unit +
+                        "/dia"
+                      : r.basis}
+                  </small>
+                  {canWrite("silo") && (
+                    <Btn
+                      className="compact"
+                      onClick={() => open("silo", { item: r.item.id })}
+                    >
+                      <SlidersHorizontal size={16} />
+                      Editar silo
+                    </Btn>
+                  )}
+                </div>
+              </div>
+            );
+          }}
+        />
+      </Panel>
       <Panel
         title="Estoque"
         actions={<Add kind="insumo" label="Cadastrar item" />}
@@ -610,6 +1070,8 @@ function Feed() {
                 title={join(item.name, item.lot)}
                 detail={join(
                   item.kind,
+                  item.location,
+                  item.quality && "Qualidade " + item.quality,
                   money && moneyPer(b.price) + "/" + item.unit,
                   item.expires && "Validade " + dateBR(item.expires),
                   consumed > 0 &&
@@ -638,18 +1100,61 @@ function Feed() {
           rows={ordered(f.moves)}
           render={(m) => {
             const s = stockInfo(f, m.item);
+            const linkedEntry =
+              money && m.kind === "Compra"
+                ? f.finance.find((e) => e.ref === "estoque:" + m.id)
+                : undefined;
             return (
-              <Line
-                title={join(m.kind, s.name, s.lot)}
-                detail={join(
-                  dateBR(m.date),
-                  animalInfo(f, m.animal),
-                  m.lot,
-                  m.notes,
-                  money && brl(Math.abs(m.qty) * m.price),
+              <div className="line-inline-action">
+                <Line
+                  title={join(m.kind, s.name, s.lot)}
+                  detail={join(
+                    dateBR(m.date),
+                    animalInfo(f, m.animal),
+                    m.lot,
+                    m.notes,
+                    money && brl(Math.abs(m.qty) * m.price),
+                  )}
+                  end={num(m.qty, 3) + " " + s.unit}
+                />
+                {linkedEntry && (linkedEntry.receipt || canWrite("anexo")) && (
+                  <button
+                    type="button"
+                    className={
+                      linkedEntry.receipt
+                        ? "icon receipt-btn attached"
+                        : "icon receipt-btn"
+                    }
+                    title={
+                      linkedEntry.receipt
+                        ? "Ver comprovante"
+                        : "Anexar comprovante"
+                    }
+                    aria-label={
+                      linkedEntry.receipt
+                        ? "Ver comprovante de " + s.name
+                        : "Anexar comprovante de " + s.name
+                    }
+                    onClick={() =>
+                      linkedEntry.receipt
+                        ? open("comprovante", {
+                            item: linkedEntry.id,
+                            targetType: "entry",
+                          })
+                        : open("anexo", {
+                            item: linkedEntry.id,
+                            targetType: "entry",
+                          })
+                    }
+                  >
+                    {linkedEntry.receipt ? (
+                      <FileCheck size={19} />
+                    ) : (
+                      <Paperclip size={18} />
+                    )}
+                  </button>
                 )}
-                end={num(m.qty, 3) + " " + s.unit}
-              />
+              </div>
             );
           }}
         />
@@ -678,36 +1183,85 @@ function Feed() {
                   <Line
                     key={i.item}
                     title={stockInfo(f, i.item).name}
-                    detail={money ? moneyPer(i.unitCost) + "/kg" : ""}
+                    detail={join(
+                      kg > 0 && num((i.quantity / kg) * 100, 1) + "% da mistura",
+                      money ? moneyPer(i.unitCost) + "/kg" : "",
+                    )}
                     end={num(i.quantity, 3) + " kg"}
                   />
                 ))}
-                <Btn
-                  onClick={() =>
-                    csv(
-                      [
+                <div className="actions diet-exports">
+                  <Btn
+                    className="compact"
+                    onClick={() =>
+                      exportDietFile(f, x, "pdf", money)
+                        .then(() => notice("PDF da dieta baixado."))
+                        .catch(() => notice("Não foi possível gerar o PDF."))
+                    }
+                  >
+                    <FileText size={16} />
+                    PDF
+                  </Btn>
+                  <Btn
+                    className="compact"
+                    onClick={() =>
+                      exportDietFile(f, x, "xlsx", money)
+                        .then(() => notice("Planilha Excel da dieta baixada."))
+                        .catch(() => notice("Não foi possível gerar o Excel."))
+                    }
+                  >
+                    <FileSpreadsheet size={16} />
+                    Excel
+                  </Btn>
+                  <Btn
+                    className="compact"
+                    onClick={() =>
+                      csv(
                         [
-                          "Dieta",
-                          "Vigência",
-                          "Ingrediente",
-                          "kg por dia",
-                          ...(money ? ["R$ por kg"] : []),
+                          [
+                            "Dieta",
+                            "Vigência",
+                            "Ingrediente",
+                            "kg por dia",
+                            ...(money ? ["R$ por kg"] : []),
+                          ],
+                          ...x.items.map((i) => [
+                            x.name,
+                            dateBR(x.date),
+                            stockInfo(f, i.item).name,
+                            i.quantity,
+                            ...(money ? [i.unitCost] : []),
+                          ]),
                         ],
-                        ...x.items.map((i) => [
-                          x.name,
-                          dateBR(x.date),
-                          stockInfo(f, i.item).name,
-                          i.quantity,
-                          ...(money ? [i.unitCost] : []),
-                        ]),
-                      ],
-                      "dieta",
-                    )
-                  }
-                >
-                  <Download size={18} />
-                  Exportar composição
-                </Btn>
+                        "dieta",
+                      )
+                    }
+                  >
+                    <Download size={16} />
+                    CSV
+                  </Btn>
+                  <Btn
+                    className="compact"
+                    onClick={async () => {
+                      const text = dietSummaryText(f, x, money);
+                      try {
+                        await navigator.clipboard.writeText(text);
+                        setCopiedDiet(x.id);
+                        notice("Composição copiada para compartilhar.");
+                        window.setTimeout(() => setCopiedDiet(""), 2200);
+                      } catch {
+                        notice("Não foi possível copiar automaticamente.");
+                      }
+                    }}
+                  >
+                    {copiedDiet === x.id ? (
+                      <Check size={16} />
+                    ) : (
+                      <Copy size={16} />
+                    )}
+                    {copiedDiet === x.id ? "Copiado" : "Copiar"}
+                  </Btn>
+                </div>
               </details>
             );
           }}
@@ -717,7 +1271,7 @@ function Feed() {
   );
 }
 function Sales() {
-  const { f } = useFarm();
+  const { f, open, canWrite } = useFarm();
   const availableNow = round(
     sum(f.milk, (m) => available(f, m)) - sum(f.sales, (s) => s.liters),
     3,
@@ -747,15 +1301,41 @@ function Sales() {
         rows={ordered(f.sales)}
         empty="Nenhuma entrega registrada."
         render={(s) => (
-          <Line
-            title={s.customer}
-            detail={join(
-              dateBR(s.date),
-              vol(s.liters),
-              moneyPer(s.price) + "/L",
+          <div className="line-inline-action">
+            <Line
+              title={s.customer}
+              detail={join(
+                dateBR(s.date),
+                vol(s.liters),
+                moneyPer(s.price) + "/L",
+              )}
+              end={brl(round(s.liters * s.price))}
+            />
+            {(s.receipt || canWrite("anexo")) && (
+              <button
+                type="button"
+                className={
+                  s.receipt ? "icon receipt-btn attached" : "icon receipt-btn"
+                }
+                title={s.receipt ? "Ver comprovante" : "Anexar comprovante"}
+                aria-label={
+                  s.receipt
+                    ? "Ver comprovante de " + s.customer
+                    : "Anexar comprovante de " + s.customer
+                }
+                onClick={() =>
+                  s.receipt
+                    ? open("comprovante", {
+                        item: s.id,
+                        targetType: "delivery",
+                      })
+                    : open("anexo", { item: s.id, targetType: "delivery" })
+                }
+              >
+                {s.receipt ? <FileCheck size={19} /> : <Paperclip size={18} />}
+              </button>
             )}
-            end={brl(round(s.liters * s.price))}
-          />
+          </div>
         )}
       />
     </Panel>
@@ -790,6 +1370,7 @@ function Profile() {
           </Btn>
         </div>
       </Panel>
+      <NotificationSettings />
       {!example && <AccountPanel />}
       {money && (
         <Panel title="Histórico de alterações">
@@ -1050,6 +1631,51 @@ function PeriodPage({ page }: { page: string }) {
                                 : "Marcar pagamento"}
                             </Btn>
                           )}
+                          {(() => {
+                            const linkedSale = x.ref.startsWith("venda:")
+                              ? f.sales.find((s) => s.id === x.ref.slice(6))
+                              : undefined;
+                            const hasReceipt = !!(
+                              x.receipt || linkedSale?.receipt
+                            );
+                            if (x.type === "Custo econômico") return null;
+                            if (hasReceipt)
+                              return (
+                                <Btn
+                                  className="compact"
+                                  onClick={() =>
+                                    open("comprovante", {
+                                      item: x.id,
+                                      targetType: "entry",
+                                    })
+                                  }
+                                >
+                                  <Paperclip size={16} />
+                                  Ver comprovante
+                                </Btn>
+                              );
+                            if (canWrite("anexo"))
+                              return (
+                                <Btn
+                                  className="compact"
+                                  onClick={() =>
+                                    open(
+                                      "anexo",
+                                      linkedSale
+                                        ? {
+                                            item: linkedSale.id,
+                                            targetType: "delivery",
+                                          }
+                                        : { item: x.id, targetType: "entry" },
+                                    )
+                                  }
+                                >
+                                  <Paperclip size={16} />
+                                  Anexar comprovante
+                                </Btn>
+                              );
+                            return null;
+                          })()}
                           {!x.ref &&
                             canWrite("correcao") &&
                             !f.assets.some((a) => a.investment === x.id) && (

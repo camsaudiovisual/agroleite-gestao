@@ -37,6 +37,7 @@ erDiagram
     inventory_items ||--o{ diet_items : compoe
     farms ||--o{ diets : formula
     farms ||--o{ paddocks : divide
+    paddocks ||--o{ paddock_events : maneja
     farms ||--o{ reminders : agenda
     farms ||--o{ attachments : anexa
 ```
@@ -77,7 +78,8 @@ Exemplo de criação da primeira fazenda, com identificadores ilustrativos. O cl
 - Proprietário administra a fazenda e todos os perfis. A titularidade é protegida no banco.
 - Administrador altera a propriedade e administra gerentes, funcionários e consultores.
 - Gerente registra manejo, animais, compras, custos, vendas e finanças.
-- Funcionário registra ordenha, sanidade, reprodução, pesagem, tarefas, consumo e perdas. Receitas, vendas, histórico financeiro e preços são filtrados na API.
+- Funcionário registra ordenha, sanidade, reprodução, pesagem, manejo de piquetes, tarefas, consumo e perdas. Receitas, vendas, histórico financeiro, comprovantes e preços são filtrados na API.
+- A migração `0007_pastagem_silos.sql` adiciona localização/qualidade de silos em `inventory_items`, meta de descanso (`restDays`) em `paddocks` e o histórico `paddock_events` para rotação de pastagens; comprovantes de vendas (`delivery`) e financeiro (`entry`) reutilizam a tabela `attachments`.
 - Consultor acessa o manejo em consulta, sem dados financeiros.
 - A [API comercial](comercial.md) usa a migração 0005 para controlar revisões, uso e auditoria. Equipe comercial é uma permissão separada. Não concede acesso operacional.
 - O modo vencido ou cancelado mantém consulta e exportação. A gestão ainda pode revogar acesso.

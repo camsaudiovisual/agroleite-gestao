@@ -47,6 +47,12 @@ import {
 } from "./ui.tsx";
 import { EntryForm } from "./forms.tsx";
 import { Pages, AnimalSheet } from "./pages.tsx";
+import {
+  AnimalQrSheet,
+  QrScannerSheet,
+  ReceiptSheet,
+} from "./FieldTools.tsx";
+import { syncDeviceNotifications } from "./notifications.ts";
 import { demo } from "./demo.ts";
 const route = () => location.hash.slice(1).split("?")[0] || "inicio";
 const mobile: NavItem[] = [
@@ -65,6 +71,9 @@ const gated = new Set([
   "pesagem",
   "tarefa",
   "piquete",
+  "piqueteManejo",
+  "silo",
+  "anexo",
   "dinheiro",
   "ativo",
   "insumo",
@@ -257,6 +266,10 @@ function App({
     const t = setTimeout(() => notice(""), 3200);
     return () => clearTimeout(t);
   }, [msg]);
+  useEffect(() => {
+    if (example || !list.length) return;
+    syncDeviceNotifications(list).catch(() => {});
+  }, [example, list.map((a) => a.id).join("|")]);
   const home = page === "inicio";
   const named = home && f.name;
   const options = (
@@ -471,8 +484,14 @@ function App({
       {modal &&
         (modal.kind === "alertas" ? (
           <Sheet title="Alertas">
-            <AlertList />
+            <AlertList showControls />
           </Sheet>
+        ) : modal.kind === "scanner" ? (
+          <QrScannerSheet />
+        ) : modal.kind === "etiqueta" ? (
+          <AnimalQrSheet modal={modal} />
+        ) : modal.kind === "comprovante" ? (
+          <ReceiptSheet modal={modal} />
         ) : modal.kind === "registrar" ? (
           <QuickSheet />
         ) : modal.kind === "ficha" ? (

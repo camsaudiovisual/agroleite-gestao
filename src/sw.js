@@ -40,6 +40,44 @@ self.addEventListener("message", (e) => {
   if (e.data?.type === "agroleite-versao")
     e.source?.postMessage({ type: "agroleite-versao", commit });
 });
+self.addEventListener("push", (event) => {
+  const payload = (() => {
+    try {
+      return event.data?.json() || {};
+    } catch {
+      return { body: event.data?.text() || "" };
+    }
+  })();
+  const title = payload.title || "AgroLeite Gestão";
+  const body = payload.body || "Você tem um novo lembrete na fazenda.";
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: "/icone-192.png",
+      badge: "/favicon-48.png",
+      tag: payload.tag || "agroleite-push",
+      data: { page: payload.page || "inicio" },
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const page = event.notification.data?.page || "inicio";
+  const target = "/painel#" + page;
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((list) => {
+        for (const client of list) {
+          if (new URL(client.url).origin === self.location.origin) {
+            client.navigate(target).catch(() => {});
+            return client.focus();
+          }
+        }
+        return self.clients.openWindow(target);
+      }),
+  );
+});
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || request.headers.has("Authorization")) return;

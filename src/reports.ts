@@ -1,4 +1,5 @@
 import { economics, costHistory } from "./economics.ts";
+import { cowReproduction, reproductionSummary } from "./reproduction.ts";
 import {
   animalName,
   available,
@@ -318,6 +319,80 @@ export function makeReport(
       );
   }
   if (individual || kind === "reproducao") {
+    if (individual && animal) {
+      const r = cowReproduction(f, animal, end);
+      if (
+        r.averageInterval !== null ||
+        r.averageService !== null ||
+        r.expectedCalving ||
+        r.pendingDiagnosis
+      )
+        add(
+          "Indicadores reprodutivos",
+          ["Indicador", "Valor"],
+          [
+            ...(r.averageInterval !== null
+              ? [["Intervalo entre partos médio (dias)", r.averageInterval]]
+              : []),
+            ...(r.averageService !== null
+              ? [["Período de serviço médio (dias)", r.averageService]]
+              : []),
+            ...(r.expectedCalving
+              ? [
+                  [
+                    "Previsão de parto (" +
+                      (r.expectedCalving.confirmed ? "confirmada" : "estimada") +
+                      ")",
+                    dateBR(r.expectedCalving.expected),
+                  ],
+                  ...(r.expectedCalving.needsDryOff
+                    ? [["Secagem prevista", dateBR(r.expectedCalving.dryOff)]]
+                    : []),
+                ]
+              : []),
+            ...(r.pendingDiagnosis
+              ? [
+                  [
+                    "Diagnóstico de gestação pendente",
+                    r.pendingDiagnosis.daysSince + " dias",
+                  ],
+                ]
+              : []),
+          ],
+        );
+    } else if (kind === "reproducao") {
+      const r = reproductionSummary(f, end);
+      if (
+        r.averageInterval !== null ||
+        r.averageService !== null ||
+        r.calvings.length ||
+        r.diagnoses.length
+      ) {
+        add(
+          "Indicadores reprodutivos",
+          ["Indicador", "Valor", "Base"],
+          [
+            [
+              "Intervalo entre partos médio (dias)",
+              value(r.averageInterval),
+              r.intervalCount + " intervalos",
+            ],
+            [
+              "Período de serviço médio (dias)",
+              value(r.averageService),
+              r.serviceCount + " ciclos",
+            ],
+            ["Partos previstos", r.calvings.length, "Gestação de 283 dias"],
+            ["Secagens previstas", r.dryOffs.length, "60 dias antes do parto"],
+            [
+              "Diagnósticos pendentes",
+              r.diagnoses.length,
+              "30+ dias após cobertura",
+            ],
+          ],
+        );
+      }
+    }
     add(
       "Reprodução",
       [
