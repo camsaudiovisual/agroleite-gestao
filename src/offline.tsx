@@ -24,7 +24,7 @@ export function Update({ busy = false }: { busy?: boolean }) {
         blocked.current ||
         dirty.size ||
         document.querySelector(
-          "dialog[open],form[aria-busy=true],form button[type=submit]:disabled",
+          "dialog[open],[aria-busy=true],form button[type=submit]:disabled",
         ) ||
         document.activeElement?.matches(
           "input,textarea,select,[contenteditable=true]",

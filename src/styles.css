@@ -415,6 +415,7 @@ main {
   color: var(--muted);
 }
 .ribbon {
+  flex-wrap: wrap;
   padding: 7px var(--pad);
   background: var(--amber-pale);
   color: var(--amber);
@@ -1375,6 +1376,7 @@ dd {
     margin-bottom: 18px;
   }
   .phone-title .link {
+    overflow-wrap: anywhere;
     max-width: 48%;
     text-align: right;
   }
@@ -1511,6 +1513,10 @@ dd {
   }
   .phone-title h1 {
     font-size: 1.48rem;
+  }
+  .phone-title .link {
+    max-width: min(100%, max(48%, 9rem));
+    text-align: start;
   }
   .datebar {
     font-size: 0.83rem;
@@ -1684,7 +1690,7 @@ dd {
   }
   .range {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6rem), 1fr));
     gap: 12px;
   }
   .range .btn {
@@ -1759,6 +1765,7 @@ dd {
     gap: 6px;
   }
   .bar .brand {
+    font-size: min(1.38rem, 6vw);
     letter-spacing: -0.055em;
   }
   .home:has(.welcome) .bar {
@@ -1773,7 +1780,7 @@ dd {
     padding-inline: 5px;
   }
   .bottom a {
-    font-size: 0.73rem;
+    font-size: min(0.73rem, 3.65vw);
   }
   .guide .next .title small {
     margin-top: 4px;
@@ -1836,7 +1843,7 @@ dd {
     --pad: 12px;
   }
   .bar .brand {
-    font-size: 1.16rem;
+    font-size: min(1.16rem, 6vw);
   }
   .bar .brand img {
     width: 30px;
@@ -1845,7 +1852,7 @@ dd {
     width: 44px;
   }
   .bottom a {
-    font-size: 0.68rem;
+    font-size: min(0.68rem, 3.65vw);
   }
   .metric {
     flex-basis: 64px;

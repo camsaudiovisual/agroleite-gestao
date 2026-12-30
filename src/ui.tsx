@@ -38,6 +38,7 @@ import {
   offsetDay,
   totals,
   num,
+  sum,
   vol,
   brl,
   dairy,
@@ -101,9 +102,7 @@ export function Links({
 }) {
   const { money } = useFarm();
   return items
-    .filter(
-      ([k]) => money || !["financeiro", "vendas", "relatorios"].includes(k),
-    )
+    .filter(([k]) => money || !["financeiro", "vendas"].includes(k))
     .map(([path, label, Icon]) => (
       <a
         key={path}
@@ -264,7 +263,11 @@ export function AlertList() {
           }
           detail={a.description}
           action={() => {
-            if (a.animal) open("ficha", { animal: a.animal, tab: "Saúde" });
+            if (a.animal)
+              open("ficha", {
+                animal: a.animal,
+                tab: a.page === "ordenha" ? "Produção" : "Saúde",
+              });
             else {
               close();
               location.hash = a.page;
@@ -450,9 +453,7 @@ export function Quick() {
       <h2>Acesso rápido</h2>
       <div className="tiles">
         {quick
-          .filter(
-            ([kind]) => money || !["financeiro", "relatorios"].includes(kind),
-          )
+          .filter(([kind]) => money || kind !== "financeiro")
           .map(([kind, name, Icon]) => (
             <a key={kind} href={"#" + kind}>
               <Icon size={29} />
@@ -507,13 +508,32 @@ export function QuickSheet() {
     </Sheet>
   );
 }
-export function Chart({ f, end }: { f: Farm; end: string }) {
-  const days = Array.from({ length: 7 }, (_, i) => offsetDay(end, i - 6)),
-    values = days.map((d) => totals(f, d, d).liters),
+export function Chart({
+  f,
+  start,
+  end,
+}: {
+  f: Farm;
+  start?: string;
+  end: string;
+}) {
+  const days = Array.from({ length: 7 }, (_, i) =>
+      offsetDay(end, i - 6),
+    ).filter((d) => !start || d >= start),
+    values = days.map((d) =>
+      sum(
+        f.milk.filter((m) => m.date.slice(0, 10) === d),
+        (m) => m.liters,
+      ),
+    ),
     max = Math.max(1, ...values);
   return (
     <Panel
-      title="Produção em 7 dias (L)"
+      title={
+        days.length === 1
+          ? "Produção do dia (L)"
+          : "Produção em " + days.length + " dias (L)"
+      }
       actions={
         <a className="link" href="#ordenha">
           Ordenhas <ChevronRight size={16} />
@@ -544,7 +564,9 @@ export function Chart({ f, end }: { f: Farm; end: string }) {
           ))}
         </div>
       ) : (
-        <Blank>Sem ordenhas nos últimos sete dias.</Blank>
+        <Blank>
+          Sem ordenhas de {dateBR(days[0])} a {dateBR(end)}.
+        </Blank>
       )}
     </Panel>
   );

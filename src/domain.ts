@@ -310,10 +310,29 @@ export function blocked(f: Farm, animal: string, when: string) {
       when < h.until,
   );
 }
+export function milkAllocation(f: Farm, m: Milk) {
+  if (m.legacyAvailable !== undefined)
+    return {
+      legacy: true,
+      held: false,
+      review: false,
+      internal: 0,
+      discard: 0,
+      available: 0,
+    };
+  const held = !m.animal || blocked(f, m.animal, m.date);
+  // Uma carência retroativa bloqueia o saldo e preserva o consumo já informado para revisão.
+  return {
+    legacy: false,
+    held,
+    review: held && m.internal > 0,
+    internal: m.internal,
+    discard: held ? round(m.liters - m.internal, 3) : m.discard,
+    available: held ? 0 : round(m.liters - m.discard - m.internal, 3),
+  };
+}
 export function available(f: Farm, m: Milk) {
-  if (m.legacyAvailable !== undefined) return 0;
-  if (!m.animal || blocked(f, m.animal, m.date)) return 0;
-  return round(m.liters - m.discard - m.internal, 3);
+  return milkAllocation(f, m).available;
 }
 export function validateMilk(f: Farm, m: Milk) {
   if (!dairy(f).some((a) => a.id === m.animal))
@@ -418,14 +437,16 @@ export function totals(f: Farm, start: string, end: string) {
     (x) => (x.type === "Receita" ? x.amount : -x.amount),
   );
   const liters = sum(milk, (x) => x.liters),
-    saleable = sum(milk, (x) => available(f, x));
+    allocations = milk.map((m) => milkAllocation(f, m)),
+    saleable = sum(allocations, (x) => x.available);
   const legacy = sum(milk, (x) => x.legacyAvailable ?? 0);
   return {
     liters,
     saleable,
     legacy,
-    discard: sum(milk, (x) => x.discard),
-    internal: sum(milk, (x) => x.internal),
+    discard: sum(allocations, (x) => x.discard),
+    internal: sum(allocations, (x) => x.internal),
+    reviewedInternal: sum(allocations, (x) => (x.review ? x.internal : 0)),
     cash,
     expense,
     stockCost,

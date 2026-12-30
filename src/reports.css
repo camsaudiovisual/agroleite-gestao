@@ -1,0 +1,118 @@
+.range-date {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.range-date > span {
+  position: absolute;
+  inset: 1px;
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 0 11px;
+  font-size: 1rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+.range-date input:focus-visible + span {
+  display: none;
+}
+.range-date svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.report-filters {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.report-export .hint {
+  margin: 14px 0 0;
+}
+.report-export .actions {
+  margin-top: 16px;
+}
+@media (max-width: 540px) {
+  .report-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    align-items: end;
+  }
+  .report-filters > :first-child,
+  .report-filters > :nth-child(4) {
+    grid-column: 1/-1;
+  }
+  .report-export .actions .btn {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+  .report-export select {
+    padding-left: 12px;
+    padding-right: 24px;
+  }
+  .range-date > span {
+    font-size: 0.95rem;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 440px) {
+  .period-page .panel .metrics {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .period-page .panel .metric {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 11px 0;
+    border: 0;
+  }
+  .period-page .panel .metric + .metric {
+    border-top: 1px solid var(--line);
+  }
+  .period-page .panel .metric strong {
+    font-size: 1.11rem;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .period-page .panel .metric span {
+    font-size: 0.92rem;
+  }
+  .period-page .panel .metrics + .line {
+    margin-top: 0;
+  }
+}
+@media (max-width: 360px) {
+  .range-date svg {
+    display: none;
+  }
+  .report-filters {
+    grid-template-columns: 1fr;
+  }
+  .report-export .actions .btn {
+    width: 100%;
+  }
+}
+.farm-summary-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.farm-summary-title h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+@media print {
+  .report-export,
+  .farm-summary-title {
+    display: none;
+  }
+}

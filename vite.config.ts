@@ -7,6 +7,7 @@ const commit =
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 export default defineConfig({
   define: { "import.meta.env.VITE_AGROLEITE_VERSION": JSON.stringify(commit) },
+  worker: { format: "es" },
   build: { target: "es2022" },
   plugins: [
     {

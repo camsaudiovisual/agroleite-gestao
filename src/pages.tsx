@@ -1,3 +1,4 @@
+import { RangeDate, ReportExport } from "./ReportExport.tsx";
 import { TeamPanel } from "./team.tsx";
 import { AccountPanel } from "./access.tsx";
 import { useState, type ReactNode } from "react";
@@ -807,7 +808,7 @@ function Profile() {
   );
 }
 function PeriodPage({ page }: { page: string }) {
-  const { f, open } = useFarm(),
+  const { f, open, money: financial } = useFarm(),
     [start, from] = useState(day().slice(0, 8) + "01"),
     [end, until] = useState(day()),
     [account, setAccount] = useState("Todas");
@@ -826,54 +827,45 @@ function PeriodPage({ page }: { page: string }) {
       (account === "Pendentes" && cashable(x)) ||
       (account === "Pagas" && x.paid),
   );
+  const byCow = new Map<string, number>();
+  for (const m of milk)
+    byCow.set(m.animal, (byCow.get(m.animal) || 0) + m.liters);
   const ranking = f.animals
+    .filter((a) => byCow.has(a.id))
     .map((a) => ({
       id: a.id,
-      name: animalName(f, a.id),
-      liters: sum(
-        milk.filter((m) => m.animal === a.id),
-        (r) => r.liters,
-      ),
+      name: [a.name, a.tag].filter(Boolean).join(" · "),
+      liters: round(byCow.get(a.id)!, 3),
     }))
-    .filter((r) => r.liters)
     .sort((a, b) => b.liters - a.liters);
   const invalid = !start || !end || start > end || end > day();
   return (
-    <div className="stack">
+    <div className="stack period-page">
       <div className="range">
-        <label>
-          De
-          <input
-            type="date"
-            value={start}
-            max={day()}
-            onChange={(e) => from(e.target.value)}
-          />
-        </label>
-        <label>
-          Até
-          <input
-            type="date"
-            value={end}
-            max={day()}
-            onChange={(e) => until(e.target.value)}
-          />
-        </label>
+        <RangeDate label="De" value={start} set={from} />
+        <RangeDate label="Até" value={end} set={until} />
         {fin ? (
           <Add kind="dinheiro" label="Novo lançamento" />
         ) : production ? (
           <Add kind="leite" label="Registrar ordenha" />
-        ) : (
-          <Btn disabled={invalid} onClick={() => window.print()}>
-            <Printer size={18} />
-            Imprimir ou salvar PDF
-          </Btn>
-        )}
+        ) : null}
       </div>
       {invalid ? (
         <p className="warning">Selecione um período válido até hoje.</p>
       ) : (
         <>
+          {report && (
+            <>
+              <ReportExport start={start} end={end} />
+              <div className="farm-summary-title">
+                <h2>Resumo da fazenda</h2>
+                <Btn onClick={() => window.print()}>
+                  <Printer size={18} />
+                  Imprimir resumo
+                </Btn>
+              </div>
+            </>
+          )}
           {report && (
             <h2 className="print-title">
               {f.name} · {dateBR(start)} a {dateBR(end)}
@@ -888,16 +880,14 @@ function PeriodPage({ page }: { page: string }) {
               </div>
               <Line
                 title="Descarte e bloqueio sanitário"
-                end={vol(
-                  sum(
-                    milk.filter((m) => m.legacyAvailable === undefined),
-                    (m) =>
-                      m.liters -
-                      available(f, m) -
-                      (!blocked(f, m.animal, m.date) ? m.internal : 0),
-                  ),
-                )}
+                end={vol(t.discard)}
               />
+              {t.reviewedInternal > 0 && (
+                <p className="warning">
+                  Revise {vol(t.reviewedInternal)} de consumo interno registrado
+                  durante carência. Confira as ordenhas e avise o responsável.
+                </p>
+              )}
               {f.legacy && (
                 <Line
                   title="Volume antigo sem rastreio"
@@ -913,7 +903,7 @@ function PeriodPage({ page }: { page: string }) {
           )}
           {production && (
             <>
-              <Chart f={f} end={end} />
+              <Chart f={f} start={start} end={end} />
               <Panel
                 title="Ordenhas"
                 actions={
@@ -954,7 +944,7 @@ function PeriodPage({ page }: { page: string }) {
               </Panel>
             </>
           )}
-          {!production && (
+          {financial && !production && (
             <>
               <Panel title="Resultado do período">
                 <div className="metrics">
@@ -1073,61 +1063,63 @@ function PeriodPage({ page }: { page: string }) {
                   render={(r) => <Line title={r.name} end={vol(r.liters)} />}
                 />
               </Panel>
-              <Panel title="Planilhas do período">
-                <div className="actions">
-                  <Btn
-                    disabled={!finance.length}
-                    onClick={() =>
-                      csv(
-                        [
+              {financial && (
+                <Panel title="Planilhas do período">
+                  <div className="actions">
+                    <Btn
+                      disabled={!finance.length}
+                      onClick={() =>
+                        csv(
                           [
-                            "Data",
-                            "Tipo",
-                            "Categoria",
-                            "Descrição",
-                            "Valor (R$)",
-                            "Pagamento",
-                            "Centro de custo",
+                            [
+                              "Data",
+                              "Tipo",
+                              "Categoria",
+                              "Descrição",
+                              "Valor (R$)",
+                              "Pagamento",
+                              "Centro de custo",
+                            ],
+                            ...finance.map((x) => [
+                              dateBR(x.date),
+                              x.type,
+                              x.category,
+                              x.description,
+                              x.amount,
+                              dateBR(x.paid),
+                              x.center,
+                            ]),
                           ],
-                          ...finance.map((x) => [
-                            dateBR(x.date),
-                            x.type,
-                            x.category,
-                            x.description,
-                            x.amount,
-                            dateBR(x.paid),
-                            x.center,
-                          ]),
-                        ],
-                        "financeiro",
-                      )
-                    }
-                  >
-                    <Download size={18} />
-                    Financeiro CSV
-                  </Btn>
-                  <Btn
-                    disabled={!ranking.length}
-                    onClick={() =>
-                      csv(
-                        [
-                          ["Animal", "Litros", "De", "Até"],
-                          ...ranking.map((x) => [
-                            x.name,
-                            x.liters,
-                            dateBR(start),
-                            dateBR(end),
-                          ]),
-                        ],
-                        "producao",
-                      )
-                    }
-                  >
-                    <Download size={18} />
-                    Produção CSV
-                  </Btn>
-                </div>
-              </Panel>
+                          "financeiro",
+                        )
+                      }
+                    >
+                      <Download size={18} />
+                      Financeiro CSV
+                    </Btn>
+                    <Btn
+                      disabled={!ranking.length}
+                      onClick={() =>
+                        csv(
+                          [
+                            ["Animal", "Litros", "De", "Até"],
+                            ...ranking.map((x) => [
+                              x.name,
+                              x.liters,
+                              dateBR(start),
+                              dateBR(end),
+                            ]),
+                          ],
+                          "producao",
+                        )
+                      }
+                    >
+                      <Download size={18} />
+                      Produção CSV
+                    </Btn>
+                  </div>
+                </Panel>
+              )}
             </>
           )}
         </>
@@ -1137,7 +1129,7 @@ function PeriodPage({ page }: { page: string }) {
 }
 export function Pages({ page }: { page: string }) {
   const { money } = useFarm();
-  if (!money && ["financeiro", "relatorios", "vendas"].includes(page))
+  if (!money && ["financeiro", "vendas"].includes(page))
     return (
       <Panel>
         <Blank>

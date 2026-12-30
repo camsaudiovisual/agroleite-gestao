@@ -5,6 +5,8 @@ import {
   balance,
   dateBR,
   shortage,
+  milkAllocation,
+  vol,
   nowLocal,
   day,
   dateTime,
@@ -81,6 +83,21 @@ export function alerts(f: Farm, clock = nowLocal()) {
       page: "agenda",
       animal: "",
     }));
+  const usage = f.milk
+    .filter((m) => m.internal > 0 && milkAllocation(f, m).review)
+    .map((m) => ({
+      id: "revisar-uso-" + m.id,
+      title: "Revisar uso interno de leite",
+      description:
+        animalName(f, m.animal) +
+        " · " +
+        vol(m.internal) +
+        " durante carência em " +
+        dateTime(m.date) +
+        ". Avise o responsável.",
+      page: "ordenha",
+      animal: m.animal,
+    }));
   const short = shortage(f);
   const sales = short
     ? [
@@ -107,5 +124,5 @@ export function alerts(f: Farm, clock = nowLocal()) {
       page: "nutricao",
       animal: "",
     }));
-  return [...sales, ...health, ...stock, ...expiry, ...due, ...tasks];
+  return [...sales, ...usage, ...health, ...stock, ...expiry, ...due, ...tasks];
 }
