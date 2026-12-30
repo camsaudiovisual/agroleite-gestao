@@ -4,3 +4,13 @@
 !.dev.vars.example
 .env*
 !.env.example
+node_modules/
+dist/
+.qa/
+.unslop-anything/wiring.json
+*.tsbuildinfo
+*.local
+*.log
+*.jks
+*.keystore
+__pycache__/
