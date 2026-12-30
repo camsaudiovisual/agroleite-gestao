@@ -132,13 +132,15 @@ export async function logout(env: Env, request: Request, all: boolean) {
   return json({ ok: true }, 200, { "Set-Cookie": signedOut });
 }
 export async function googleStart(env: Env) {
-  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET)
+  const clientId = env.GOOGLE_CLIENT_ID?.trim(),
+    clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
+  if (!clientId || !clientSecret)
     throw new HttpError(503, "Login com Google indisponível.");
   const state = random(),
     verifier = random(),
     nonce = random();
   const query = new URLSearchParams({
-    client_id: env.GOOGLE_CLIENT_ID,
+    client_id: clientId,
     redirect_uri: callback,
     response_type: "code",
     scope: "openid email profile",
@@ -164,14 +166,16 @@ export async function googleStart(env: Env) {
   );
 }
 export async function googleCallback(env: Env, request: Request) {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim(),
+    clientSecret = env.GOOGLE_CLIENT_SECRET?.trim();
   const query = new URL(request.url).searchParams;
   const state = query.get("state") || "",
     browser = getCookie(request, googleCookie),
     code = query.get("code");
   const fail = (key: string) => redirect("/entrar?falha=" + key, [clearGoogle]);
   if (
-    !env.GOOGLE_CLIENT_ID ||
-    !env.GOOGLE_CLIENT_SECRET ||
+    !clientId ||
+    !clientSecret ||
     !/^[a-f0-9]{64}$/.test(state) ||
     !/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(browser)
   )
@@ -188,34 +192,51 @@ export async function googleCallback(env: Env, request: Request) {
     const resp = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       redirect: "error",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       signal: AbortSignal.timeout(10000),
       body: new URLSearchParams({
         grant_type: "authorization_code",
         code,
-        client_id: env.GOOGLE_CLIENT_ID,
-        client_secret: env.GOOGLE_CLIENT_SECRET,
+        client_id: clientId,
+        client_secret: clientSecret,
         redirect_uri: callback,
         code_verifier: verifier,
-      }),
+      }).toString(),
     });
-    if (!resp.ok) return fail("google");
+    if (!resp.ok) {
+      const detail = (await resp.json().catch(() => null)) as {
+        error?: string;
+      } | null;
+      console.error("google_token_error", resp.status, detail?.error || "");
+      return fail("google");
+    }
     const data = (await resp.json()) as { id_token?: string };
-    if (!data.id_token) return fail("google");
+    if (!data.id_token) {
+      console.error("google_missing_id_token");
+      return fail("google");
+    }
     const { payload } = await jwtVerify(data.id_token, jwks, {
       algorithms: ["RS256"],
       issuer: ["https://accounts.google.com", "accounts.google.com"],
-      audience: env.GOOGLE_CLIENT_ID,
+      audience: clientId,
       requiredClaims: ["exp", "iat", "sub", "nonce", "email", "email_verified"],
       maxTokenAge: "10 min",
+      clockTolerance: 60,
     });
     if (
       payload.nonce !== nonce ||
       payload.email_verified !== true ||
       typeof payload.email !== "string" ||
       !payload.sub ||
-      (payload.azp && payload.azp !== env.GOOGLE_CLIENT_ID)
-    )
+      (payload.azp && payload.azp !== clientId)
+    ) {
+      console.error("google_claims_mismatch", {
+        nonce: payload.nonce === nonce,
+        verified: payload.email_verified === true,
+        azp: !payload.azp || payload.azp === clientId,
+      });
       return fail("google");
+    }
     const session = await startSession(
       env,
       {
@@ -228,6 +249,13 @@ export async function googleCallback(env: Env, request: Request) {
     );
     return redirect("/painel", [clearGoogle, session]);
   } catch (error) {
+    console.error(
+      "google_callback_error",
+      error instanceof Error ? error.name : "unknown",
+      (error as { code?: string }).code || "",
+      (error as { claim?: string }).claim || "",
+      error instanceof HttpError ? error.status : "",
+    );
     return fail(
       error instanceof HttpError && error.status === 409 ? "metodo" : "google",
     );
@@ -254,14 +282,15 @@ async function firebase(
   method: string,
   fields: Record<string, unknown>,
 ) {
-  if (!env.FIREBASE_API_KEY) throw serviceError();
+  const apiKey = env.FIREBASE_API_KEY?.trim();
+  if (!apiKey) throw serviceError();
   let response: Response;
   try {
     response = await fetch(
       "https://identitytoolkit.googleapis.com/v1/accounts:" +
         method +
         "?key=" +
-        encodeURIComponent(env.FIREBASE_API_KEY),
+        encodeURIComponent(apiKey),
       {
         method: "POST",
         headers: {

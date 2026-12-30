@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { setup } from "./helpers.mjs";
 import { startSession } from "../server/identity.ts";
 import { baseUrl, digest } from "../server/http.ts";
@@ -229,4 +230,59 @@ test("Cadastro com um e-mail já usado pelo Google evita conta duplicada sem rev
     { ok: true, action: "recuperar" },
   );
   assert.equal(count, 0);
+});
+test("Callback Google tolera pequena diferença de relógio e espaços nos segredos", async (t) => {
+  const { call, db, env } = setup(t);
+  env.GOOGLE_CLIENT_ID = " " + env.GOOGLE_CLIENT_ID + "\r\n";
+  env.GOOGLE_CLIENT_SECRET = " " + env.GOOGLE_CLIENT_SECRET + "\r\n";
+  const clientId = env.GOOGLE_CLIENT_ID.trim(),
+    clientSecret = env.GOOGLE_CLIENT_SECRET.trim();
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const jwk = { ...(await exportJWK(publicKey)), kid: "chave-teste", alg: "RS256", use: "sig" };
+  const start = await call("auth/google", {});
+  const url = new URL((await start.json()).url);
+  assert.equal(url.searchParams.get("client_id"), clientId);
+  const cookie = start.headers.get("set-cookie").split(";")[0];
+  const [verifier, nonce] = cookie.split("=")[1].split(".");
+  const nowSec = Math.floor(Date.now() / 1000);
+  const idToken = await new SignJWT({
+    sub: "google-sub-1",
+    email: "produtor@example.org",
+    email_verified: true,
+    name: "Produtor",
+    nonce,
+    azp: clientId,
+  })
+    .setProtectedHeader({ alg: "RS256", kid: "chave-teste" })
+    .setIssuer("https://accounts.google.com")
+    .setAudience(clientId)
+    .setIssuedAt(nowSec + 5)
+    .setExpirationTime(nowSec + 3600)
+    .sign(privateKey);
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  globalThis.fetch = async (target, init) => {
+    const href = String(target);
+    if (href === "https://oauth2.googleapis.com/token") {
+      const form = new URLSearchParams(String(init?.body || ""));
+      assert.equal(form.get("client_id"), clientId);
+      assert.equal(form.get("client_secret"), clientSecret);
+      assert.equal(form.get("code_verifier"), verifier);
+      return Response.json({ id_token: idToken });
+    }
+    if (href === "https://www.googleapis.com/oauth2/v3/certs")
+      return Response.json({ keys: [jwk] });
+    throw Error("Destino inesperado: " + href);
+  };
+  const cb = await call(
+    "auth/google/callback?code=codigo-teste&state=" +
+      url.searchParams.get("state"),
+    null,
+    cookie,
+  );
+  assert.equal(cb.status, 303);
+  assert.equal(cb.headers.get("location"), baseUrl + "/painel");
+  assert.equal(db.prepare("select email from usuarios").get().email, "produtor@example.org");
 });
