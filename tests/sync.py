@@ -4,8 +4,8 @@ from browser import sync_playwright, snapshot
 from pathlib import Path
 
 @contextlib.contextmanager
-def api_server():
-    with subprocess.Popen(["node","tests/local-api.mjs"],stdout=subprocess.PIPE,stdin=subprocess.PIPE,text=True) as server:
+def api_server(*args):
+    with subprocess.Popen(["node","tests/local-api.mjs",*args],stdout=subprocess.PIPE,stdin=subprocess.PIPE,text=True) as server:
         try:
             url=server.stdout.readline().strip()
             assert url.startswith("http://127.0.0.1:")

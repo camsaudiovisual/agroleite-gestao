@@ -248,8 +248,8 @@ export function Sheet({
   );
 }
 export function AlertList() {
-  const { f, clock, open, close } = useFarm();
-  const list = alerts(f, clock);
+  const { f, clock, open, close, money } = useFarm();
+  const list = alerts(f, clock, money);
   return list.length ? (
     <div>
       {list.map((a) => (

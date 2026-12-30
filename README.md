@@ -11,6 +11,7 @@ MVP para pequenos e médios produtores de leite. O painel abre com Google, e-mai
 - Insumos e volumosos por lote, compras integradas ao financeiro, custo médio, consumo, perdas, dietas com preços históricos e estoque mínimo.
 - Vendas, contas pendentes e liquidadas, caixa, despesa operacional, custo por litro, agenda, alertas locais, histórico, exportações CSV e JSON e impressão do resumo da fazenda.
 - [Relatórios PDF e Excel](https://agroleite-gestao.pages.dev/painel?demo=1#relatorios) gerados no aparelho, inclusive offline. Filtre por período e, quando aplicável, categoria, animal ou centro de custo. Para compartilhar, gere o arquivo e escolha o destino oferecido pelo aparelho.
+- [Painel comercial](docs/comercial.md) restrito à equipe autorizada, com planos, ciclos, testes, registro de pagamentos externos e atendimento. Meu perfil mostra o plano e o histórico do titular.
 - Tema claro e escuro, instalação como aplicativo web, operação local sem rede depois de carregar e concluir o primeiro cache. Abra o mesmo endereço no navegador instalado.
 
 ## Desenvolvimento

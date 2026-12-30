@@ -276,6 +276,13 @@ export function StorageSheet({
                 : "Sem internet. Não há envios pendentes neste aparelho."}
             </p>
           )}
+          {cloud.pending.some((c) => cloud.access[c.farmId]?.readonly) && (
+            <p className="warning">
+              Há lançamentos salvos neste aparelho em fazendas no modo de
+              consulta. O envio será retomado após a regularização da
+              assinatura.
+            </p>
+          )}
           {Object.entries(cloud.conflicts).map(([id, text]) => {
             const changes = cloud.pending.filter((c) => c.farmId === id);
             const snapshot = review?.id === id ? review.snapshot : null;

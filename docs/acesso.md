@@ -2,6 +2,8 @@
 
 O endereço público é https://agroleite-gestao.pages.dev. As telas de cadastro e acesso estão em /criar-conta, /entrar e /painel. O exemplo usa /painel?demo=1. O perfil que dispensa cadastro fica em /registros. Cada conta usa um espaço próprio no IndexedDB. Em /painel, o app sincroniza as fazendas da conta. A rota /registros não sincroniza. A tela de sincronização explica o alcance dos registros.
 
+Consulte também a [gestão de acesso comercial e suporte](comercial.md).
+
 ## Serviços e publicação
 
 1. No Google Cloud, crie um cliente OAuth Web com a origem acima e o retorno exato https://agroleite-gestao.pages.dev/api/auth/google/callback. Use somente openid, email e profile. Mantenha o projeto separado de outros aplicativos. Em produção, configure a página inicial, a política em /privacidade e os termos em /termos. Confira o público e o status de publicação.

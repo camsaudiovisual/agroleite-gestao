@@ -20,6 +20,7 @@ import {
   Mail,
 } from "lucide-react";
 import { Brand, Btn, Panel, Line } from "./ui.tsx";
+import { SubscriptionPanel } from "./SubscriptionPanel.tsx";
 import { download } from "./repository.ts";
 import { Update } from "./offline.tsx";
 import herd from "../assets/nelore.webp";
@@ -451,96 +452,105 @@ export function AccountPanel() {
     });
   }
   return (
-    <Panel title="Conta e privacidade">
-      <Line
-        title={user.email}
-        detail={
-          user.provedor === "google" ? "Conta do Google" : "E-mail confirmado"
-        }
-      />
-      <div className="actions">
-        <Btn disabled={busy} onClick={() => act(() => signOut())}>
-          <LogOut size={18} />
-          Sair
-        </Btn>
-        <Btn disabled={busy} onClick={() => act(() => signOut(true))}>
-          Sair de todos os aparelhos
-        </Btn>
-        <Btn
-          disabled={busy}
-          onClick={() =>
-            act(async () => {
-              download(
-                new Blob(
-                  [
-                    JSON.stringify(
-                      await endpoint("conta/exportar", {}),
-                      null,
-                      2,
-                    ),
-                  ],
-                  {
-                    type: "application/json",
-                  },
-                ),
-                "agroleite-conta.json",
-              );
-            })
-          }
-        >
-          <Download size={18} />
-          Exportar conta e pedidos
-        </Btn>
-      </div>
-      <details>
-        <summary>Suporte, privacidade e exclusão de conta</summary>
-        <form onSubmit={submit} className="stack">
-          <label className="field">
-            Assunto
-            <select value={topic} onChange={(e) => choose(e.target.value)}>
-              <option value="suporte">Suporte</option>
-              <option value="cadastro">Cadastro</option>
-              <option value="privacidade">Privacidade</option>
-              <option value="exclusao">Pedir exclusão da conta</option>
-            </select>
-          </label>
-          <label className="field">
-            Descreva o pedido sem informar senhas ou dados da produção
-            <textarea required name="message" maxLength={1400} />
-          </label>
-          {topic === "exclusao" && (
-            <label className="field">
-              O pedido será analisado. Ele não apaga dados do aparelho. Para
-              confirmar, digite EXCLUIR
-              <input required name="confirm" pattern="EXCLUIR" />
-            </label>
-          )}
-          <Btn type="submit" className="primary" disabled={busy}>
-            Enviar pedido
-          </Btn>
-        </form>
-      </details>
-      {error && (
-        <p className="warning" role="alert">
-          {error}
-        </p>
-      )}
-      {msg && (
-        <p className="success" role="status">
-          {msg}
-        </p>
-      )}
-      {tickets.map((t) => (
+    <>
+      <SubscriptionPanel />
+      <Panel title="Conta e privacidade">
+        {user.comercial === 1 && (
+          <a className="btn" href="/administracao">
+            Painel comercial
+          </a>
+        )}
         <Line
-          key={t.id}
-          title={t.descricao}
-          detail={t.resposta || "Aguardando resposta"}
-          end={t.situacao}
+          title={user.email}
+          detail={
+            user.provedor === "google" ? "Conta do Google" : "E-mail confirmado"
+          }
         />
-      ))}
-      <a className="link" href="/privacidade">
-        Política de Privacidade
-      </a>
-    </Panel>
+        <div className="actions">
+          <Btn disabled={busy} onClick={() => act(() => signOut())}>
+            <LogOut size={18} />
+            Sair
+          </Btn>
+          <Btn disabled={busy} onClick={() => act(() => signOut(true))}>
+            Sair de todos os aparelhos
+          </Btn>
+          <Btn
+            disabled={busy}
+            onClick={() =>
+              act(async () => {
+                download(
+                  new Blob(
+                    [
+                      JSON.stringify(
+                        await endpoint("conta/exportar", {}),
+                        null,
+                        2,
+                      ),
+                    ],
+                    {
+                      type: "application/json",
+                    },
+                  ),
+                  "agroleite-conta.json",
+                );
+              })
+            }
+          >
+            <Download size={18} />
+            Exportar conta e pedidos
+          </Btn>
+        </div>
+        <details>
+          <summary>Suporte, privacidade e exclusão de conta</summary>
+          <form onSubmit={submit} className="stack">
+            <label className="field">
+              Assunto
+              <select value={topic} onChange={(e) => choose(e.target.value)}>
+                <option value="suporte">Suporte</option>
+                <option value="cadastro">Cadastro</option>
+                <option value="assinatura">Assinatura</option>
+                <option value="privacidade">Privacidade</option>
+                <option value="exclusao">Pedir exclusão da conta</option>
+              </select>
+            </label>
+            <label className="field">
+              Descreva o pedido sem informar senhas ou dados da produção
+              <textarea required name="message" maxLength={1400} />
+            </label>
+            {topic === "exclusao" && (
+              <label className="field">
+                O pedido será analisado. Ele não apaga dados do aparelho. Para
+                confirmar, digite EXCLUIR
+                <input required name="confirm" pattern="EXCLUIR" />
+              </label>
+            )}
+            <Btn type="submit" className="primary" disabled={busy}>
+              Enviar pedido
+            </Btn>
+          </form>
+        </details>
+        {error && (
+          <p className="warning" role="alert">
+            {error}
+          </p>
+        )}
+        {msg && (
+          <p className="success" role="status">
+            {msg}
+          </p>
+        )}
+        {tickets.map((t) => (
+          <Line
+            key={t.id}
+            title={t.descricao}
+            detail={t.resposta || "Aguardando resposta"}
+            end={t.situacao}
+          />
+        ))}
+        <a className="link" href="/privacidade">
+          Política de Privacidade
+        </a>
+      </Panel>
+    </>
   );
 }

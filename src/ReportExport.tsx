@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileSpreadsheet, FileText, Share2, CalendarDays } from "lucide-react";
-import { animalName, dateBR, day } from "./domain.ts";
+import { FileSpreadsheet, FileText, Share2 } from "lucide-react";
+import { animalName, day } from "./domain.ts";
 import {
   byAnimal,
   financialReport,
@@ -12,6 +12,7 @@ import { useFarm } from "./context.ts";
 import { download } from "./repository.ts";
 import { Btn, Panel } from "./ui.tsx";
 import "./reports.css";
+import { CivilDate } from "./CivilDate.tsx";
 
 export function RangeDate({
   label,
@@ -25,20 +26,12 @@ export function RangeDate({
   return (
     <label>
       {label}
-      <span className="range-date">
-        <input
-          type="date"
-          value={value}
-          max={day()}
-          onChange={(e) => set(e.target.value)}
-        />
-        {value && (
-          <span aria-hidden="true">
-            {dateBR(value)}
-            <CalendarDays size={17} />
-          </span>
-        )}
-      </span>
+      <CivilDate
+        type="date"
+        value={value}
+        max={day()}
+        onChange={(e) => set(e.target.value)}
+      />
     </label>
   );
 }

@@ -358,7 +358,7 @@ function HealthLine({
   );
 }
 export function AnimalSheet({ modal }: { modal: Modal }) {
-  const { f, open } = useFarm();
+  const { f, open, money, canWrite } = useFarm();
   const [tab, setTab] = useState(modal.tab || "Identificação");
   const a = f.animals.find((a) => a.id === modal.animal)!;
   const enabled = a.status === "Ativo",
@@ -391,7 +391,7 @@ export function AnimalSheet({ modal }: { modal: Modal }) {
     ["Pai", animalInfo(f, a.father || "")],
     ["Origem", a.origin],
     ["Data da aquisição", a.acquired ? dateBR(a.acquired) : ""],
-    ["Aquisição", a.price ? brl(a.price) : ""],
+    ...(money ? [["Aquisição", a.price ? brl(a.price) : ""]] : []),
     ["Cadastro", dateBR(a.date)],
     ["Responsável", a.by],
   ];
@@ -413,7 +413,7 @@ export function AnimalSheet({ modal }: { modal: Modal }) {
       ...x,
       text: join(x.kind, stockInfo(f, x.item).name),
     })),
-    ...f.finance
+    ...(money ? f.finance : [])
       .filter((x) => x.animal === a.id)
       .map((x) => ({ ...x, text: join(x.type, x.description, brl(x.amount)) })),
   ]);
@@ -444,7 +444,7 @@ export function AnimalSheet({ modal }: { modal: Modal }) {
                 </div>
               ))}
             </dl>
-            {enabled && (
+            {enabled && canWrite("cadastro") && (
               <div className="actions">
                 <Btn onClick={() => open("baixa", { animal: a.id })}>
                   Alterar situação
@@ -763,7 +763,7 @@ function Sales() {
   );
 }
 function Profile() {
-  const { data, f, open, example, setExample } = useFarm();
+  const { data, f, open, example, setExample, money } = useFarm();
   return (
     <div className="stack">
       <Panel
@@ -792,18 +792,20 @@ function Profile() {
         </div>
       </Panel>
       {!example && <AccountPanel />}
-      <Panel title="Histórico de alterações">
-        <Rows
-          rows={f.audit.slice().reverse()}
-          empty="Ainda não há alterações."
-          render={(e) => (
-            <Line
-              title={e.text}
-              detail={join(new Date(e.at).toLocaleString("pt-BR"), e.by)}
-            />
-          )}
-        />
-      </Panel>
+      {money && (
+        <Panel title="Histórico de alterações">
+          <Rows
+            rows={f.audit.slice().reverse()}
+            empty="Ainda não há alterações."
+            render={(e) => (
+              <Line
+                title={e.text}
+                detail={join(new Date(e.at).toLocaleString("pt-BR"), e.by)}
+              />
+            )}
+          />
+        </Panel>
+      )}
     </div>
   );
 }

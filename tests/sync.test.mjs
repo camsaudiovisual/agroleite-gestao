@@ -161,3 +161,53 @@ test("Revogação e redução do perfil removem valores e a cópia anterior na p
   assert.equal(revoked.farms[0].name, "");
   assert.ok(!JSON.stringify(revoked).includes("Barra Nova"));
 });
+test("O vencimento pausa a fila offline e a reativação retoma sem nova digitação", async (t) => {
+  const { db, login } = setup(t),
+    send = client(await login("ana"));
+  const data = await synchronize(seed(), send);
+  add(data, "tarefa", { title: "Conferir resfriador" });
+  db.exec("UPDATE subscriptions SET status='vencida'");
+  const paused = await synchronize(data, send);
+  assert.equal(paused.cloud.pending.length, 1);
+  assert.equal(paused.cloud.access[data.active].readonly, true);
+  assert.deepEqual(paused.cloud.conflicts, {});
+  db.exec("UPDATE subscriptions SET status='piloto'");
+  const next = await synchronize(paused, send);
+  assert.equal(next.cloud.pending.length, 0);
+  assert.equal(next.farms[0].tasks.length, 1);
+  assert.equal(next.cloud.access[data.active].readonly, false);
+});
+test("Um vencimento entre leitura e envio não bloqueia a fila após renovar", async (t) => {
+  const { db, login } = setup(t),
+    send = client(await login("ana"));
+  const data = await synchronize(seed(), send);
+  add(data, "tarefa", { title: "Abrir piquete" });
+  const paused = await synchronize(data, (path, payload) => {
+    if (path === "sincronizar")
+      db.exec("UPDATE subscriptions SET status='vencida'");
+    return send(path, payload);
+  });
+  assert.deepEqual(paused.cloud.conflicts, {});
+  assert.equal(paused.cloud.access[paused.active].readonly, true);
+  db.exec("UPDATE subscriptions SET status='piloto'");
+  const next = await synchronize(paused, send);
+  assert.equal(next.cloud.pending.length, 0);
+  assert.equal(next.farms[0].tasks.length, 1);
+});
+test("Uma nova fazenda offline aguarda a reativação do titular sem misturar organizações", async (t) => {
+  const { db, login } = setup(t),
+    send = client(await login("ana"));
+  const data = await synchronize(seed(), send);
+  add(data, "fazenda", { "farm-name": "Recanto", city: "Passos", state: "MG" });
+  add(data, "tarefa", { title: "Revisar equipamentos" });
+  db.exec("UPDATE subscriptions SET status='vencida'");
+  const paused = await synchronize(data, send);
+  assert.equal(paused.cloud.pending.length, 2);
+  assert.equal(paused.cloud.access[paused.active].readonly, true);
+  assert.deepEqual(paused.cloud.conflicts, {});
+  db.exec("UPDATE subscriptions SET status='piloto'");
+  const next = await synchronize(paused, send);
+  assert.equal(next.cloud.pending.length, 0);
+  assert.equal(next.farms.length, 2);
+  assert.equal(next.farms.find((f) => f.id === data.active).tasks.length, 1);
+});

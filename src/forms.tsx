@@ -1,3 +1,4 @@
+import { CivilDate } from "./CivilDate.tsx";
 import { useState, type ReactNode, type FormEvent } from "react";
 import {
   day,
@@ -79,6 +80,8 @@ function Field({
               );
             })}
           </select>
+        ) : type === "date" || type === "datetime-local" ? (
+          <CivilDate {...attrs} type={type} min={min} max={max} step={step} />
         ) : (
           <input
             {...attrs}

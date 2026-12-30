@@ -38,7 +38,7 @@ export type AppState = {
 };
 export const Context = createContext<AppState | null>(null);
 export const useFarm = () => useContext(Context)!;
-export function alerts(f: Farm, clock = nowLocal()) {
+export function alerts(f: Farm, clock = nowLocal(), money = true) {
   const health = f.health
     .filter((h) => h.first <= clock && h.until > clock)
     .map((h) => ({
@@ -62,7 +62,7 @@ export function alerts(f: Farm, clock = nowLocal()) {
       page: "nutricao",
       animal: "",
     }));
-  const due = f.finance
+  const due = (money ? f.finance : [])
     .filter(
       (e) => !e.paid && e.due && e.due <= day() && e.type !== "Custo econômico",
     )

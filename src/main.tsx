@@ -154,13 +154,17 @@ function App({
   const rights = data.cloud?.access[f.id];
   const money = !rights || financialAccess(rights.role);
   const canWrite = (kind: string) => {
+    if (kind === "fazenda" && data.cloud)
+      return !Object.values(data.cloud.access).some(
+        (a) => a.role === "owner" && a.readonly,
+      );
     if (!rights || kind === "fazenda" || kind === "perfil") return true;
     if (kind === "movimento" && rights.role === "employee")
       return !rights.readonly;
     return mayWrite(rights, kind, new FormData());
   };
   const actor = user && !example ? actorName(user) : undefined;
-  const list = alerts(f, clock),
+  const list = alerts(f, clock, money),
     title = nav.find((x) => x[0] === page)?.[1] || "Mais";
   const close = () => setModal(null);
   function setExample(enable: boolean) {
@@ -516,7 +520,7 @@ async function launch() {
     root.render(<Legal privacy={path === "/privacidade"} />);
     return;
   }
-  if (preview && !local) {
+  if (preview && !local && path !== "/administracao") {
     root.render(<App initial={demo()} previewOnly />);
     return;
   }
@@ -550,6 +554,22 @@ async function launch() {
         }
       />,
     );
+    return;
+  }
+  if (path === "/administracao") {
+    if (state.user?.comercial === 1) {
+      const { Administration } = await import("./Administration.tsx");
+      root.render(<Administration user={state.user} />);
+    } else
+      root.render(
+        <main className="stack" style={{ padding: "var(--pad)" }}>
+          <h1>Área restrita</h1>
+          <p>Somente a equipe comercial pode acessar esta área.</p>
+          <a className="link" href="/painel">
+            Voltar ao painel
+          </a>
+        </main>,
+      );
     return;
   }
   if (path !== "/painel") history.replaceState(null, "", "/painel");

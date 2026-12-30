@@ -78,7 +78,7 @@ Exemplo de criação da primeira fazenda, com identificadores ilustrativos. O cl
 - Gerente registra manejo, animais, compras, custos, vendas e finanças.
 - Funcionário registra ordenha, sanidade, reprodução, pesagem, tarefas, consumo e perdas. Receitas, vendas, histórico financeiro e preços são filtrados na API.
 - Consultor acessa o manejo em consulta, sem dados financeiros.
-- Equipe comercial é uma permissão separada. Não concede acesso operacional.
+- A [API comercial](comercial.md) usa a migração 0005 para controlar revisões, uso e auditoria. Equipe comercial é uma permissão separada. Não concede acesso operacional.
 - O modo vencido ou cancelado mantém consulta e exportação. A gestão ainda pode revogar acesso.
 
 ## Sem internet e conflitos

@@ -7,8 +7,14 @@ import { baseUrl } from "../server/http.ts";
 import { setup } from "./helpers.mjs";
 
 const cleanup = [];
-const { env, login } = setup({ after: (fn) => cleanup.push(fn) });
+const { env, login, db } = setup({ after: (fn) => cleanup.push(fn) });
 const { token } = await login("produtora");
+const commercialTest = process.argv.includes("--comercial");
+const operator = commercialTest ? await login("atendimento") : null;
+if (operator)
+  db.prepare("INSERT INTO equipe_comercial VALUES(?,unixepoch())").run(
+    operator.user.id,
+  );
 const root = resolve("dist");
 const types = {
   ".html": "text/html; charset=utf-8",
@@ -28,7 +34,12 @@ const server = createServer(async (req, res) => {
       const raw = [];
       for await (const chunk of req) raw.push(chunk);
       const headers = new Headers(req.headers);
-      headers.set("cookie", token);
+      headers.set(
+        "cookie",
+        operator && headers.get("X-Teste-Local") === "operador"
+          ? operator.token
+          : token,
+      );
       if (headers.get("origin") === "http://127.0.0.1:" + server.address().port)
         headers.set("origin", baseUrl);
       const result = await api(

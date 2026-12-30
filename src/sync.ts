@@ -65,8 +65,32 @@ export async function synchronize(
     changed = true;
   }
   const touched = new Set<string>();
+  const creating = new Set(
+    cloud.pending.filter((c) => c.kind === "fazenda").map((c) => c.farmId),
+  );
+  // Cada titular tem uma única organização. Ignorar assinaturas das fazendas de terceiros.
+  let owner = index.farms.find((a) => a.role === "owner");
+  const paused = new Set<string>();
+  function pause(id: string, access: Access | undefined) {
+    if (!access?.readonly) return false;
+    const local = cloud.access[id];
+    if (local && (local.readonly !== true || local.plan !== access.plan)) {
+      local.readonly = true;
+      local.plan = access.plan;
+      changed = true;
+    }
+    paused.add(id);
+    return true;
+  }
   for (const c of [...cloud.pending]) {
-    if (cloud.conflicts[c.farmId]) continue;
+    if (cloud.conflicts[c.farmId] || paused.has(c.farmId)) continue;
+    if (
+      pause(
+        c.farmId,
+        remote.get(c.farmId) ?? (creating.has(c.farmId) ? owner : undefined),
+      )
+    )
+      continue;
     try {
       const result = await send<{ key: string; version: number }>(
         "sincronizar",
@@ -86,11 +110,25 @@ export async function synchronize(
         error.message.includes("outra aba")
       )
         throw error;
+      if (error.status === 403) {
+        // A assinatura pode vencer entre o manifesto e a gravação.
+        const latest = await send<Manifest>("fazendas");
+        owner = latest.farms.find((a) => a.role === "owner");
+        const access = latest.farms.find((a) => a.id === c.farmId);
+        if (
+          access?.role === cloud.access[c.farmId]?.role &&
+          pause(c.farmId, access)
+        )
+          continue;
+        if (!access && creating.has(c.farmId) && pause(c.farmId, owner))
+          continue;
+      }
       cloud.conflicts[c.farmId] = error.message;
       changed = true;
     }
   }
   for (const id of new Set([...remote.keys(), ...touched])) {
+    if (paused.has(id)) continue;
     const old = cloud.access[id];
     const head = remote.get(id);
     if (cloud.pending.some((c) => c.farmId === id)) {

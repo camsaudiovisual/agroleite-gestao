@@ -1,3 +1,4 @@
+import { commercial, ownerSubscription } from "./commercial.ts";
 import { manageTeam, teamInfo } from "./team.ts";
 import { listFarms, readFarm, syncEntry } from "./farms.ts";
 import {
@@ -96,6 +97,10 @@ export async function api(
         ? await listFarms(env, account)
         : await readFarm(env, account, action.slice(9), url.searchParams);
     }
+    if (action === "assinatura")
+      return await ownerSubscription(env, request, url.searchParams);
+    if (action === "comercial" || action.startsWith("comercial/"))
+      return await commercial(request, env, action, url.searchParams);
     if (action.startsWith("equipe/")) {
       const account = await requireAccount(env, request);
       return request.method === "GET"

@@ -142,12 +142,34 @@ try {
     (await db.prepare("SELECT count(*) AS n FROM audit_logs").first()).n,
     10,
   );
+  const own = (await send("assinatura")).subscription;
+  assert.equal(own.animals, 1);
+  await db
+    .prepare(
+      "INSERT INTO equipe_comercial(usuario_id,criado_em) VALUES(?,unixepoch())",
+    )
+    .bind(id)
+    .run();
+  const dashboard = await send("comercial");
+  assert.equal(dashboard.totals.organizations, 1);
+  await send("comercial/pagamento", {
+    id: own.organization_id,
+    revision: 0,
+    reference: "D1-001",
+    paid: day(),
+    due: offsetDay(day(), 30),
+    cents: 2150,
+    reason: "Conferência no D1 local",
+  });
+  const account = await send("assinatura");
+  assert.equal(account.subscription.revision, 1);
+  assert.equal(account.payments[0].cents, 2150);
   assert.equal(
     (await db.prepare("PRAGMA foreign_key_check").all()).results.length,
     0,
   );
   console.log(
-    "OK D1 local no workerd, 10 operações repetidas, 10 recibos, 1 ordenha, 1 compra, 1 venda",
+    "OK D1 local no workerd, 10 operações repetidas, 10 recibos, 1 ordenha, 1 compra, 1 venda e 1 pagamento de assinatura",
   );
 } finally {
   await mf.dispose();
