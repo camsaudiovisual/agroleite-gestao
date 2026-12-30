@@ -13,6 +13,7 @@ export type Animal = RecordMeta & {
   mother?: string;
   father?: string;
   price?: number;
+  acquired?: string;
   photo?: string;
 };
 export type Milk = RecordMeta & {
@@ -118,6 +119,7 @@ export type Farm = {
   legacy?: boolean;
 };
 export type Data = {
+  cloud?: import("./commands.ts").Cloud;
   version: 3;
   revision: number;
   owner: string;
@@ -150,12 +152,34 @@ export const brl = (value: number) =>
 export const round = (v: number, digits = 2) =>
   Math.round((v + Number.EPSILON) * 10 ** digits) / 10 ** digits;
 export const vol = (n: number) => num(round(n, 3), 3) + " L";
-export const day = (d = new Date()) =>
-  new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-    .toISOString()
-    .slice(0, 10);
-export const nowLocal = () =>
-  day() + "T" + new Date().toTimeString().slice(0, 5);
+// A mesma hora civil no celular e na API, inclusive perto da meia-noite UTC.
+const civil = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "America/Sao_Paulo",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+export const nowLocal = () => civil.format(new Date()).replace(" ", "T");
+export const day = (d?: Date) =>
+  d
+    ? new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+        .toISOString()
+        .slice(0, 10)
+    : nowLocal().slice(0, 10);
+export function validDate(value: string, time = false) {
+  if (!(time ? /^\d{4}-\d\d-\d\dT\d\d:\d\d$/ : /^\d{4}-\d\d-\d\d$/).test(value))
+    return false;
+  const when = new Date(value + (time ? ":00Z" : "T00:00:00Z"));
+  return (
+    Number.isFinite(when.getTime()) &&
+    when.toISOString().slice(0, value.length) === value &&
+    value >= "1900-01-01" &&
+    value < "2200-01-01"
+  );
+}
 export const dateBR = (s: string) =>
   s ? s.slice(0, 10).split("-").reverse().join("/") : "—";
 export const dateTime = (s: string) =>
@@ -166,15 +190,11 @@ export function offsetDay(s: string, d: number) {
   return day(when);
 }
 export function plusHours(last: string, h: number) {
-  if (
-    !Number.isSafeInteger(h) ||
-    h < 0 ||
-    h > 87600 ||
-    !Number.isFinite(Date.parse(last))
-  )
+  if (!Number.isSafeInteger(h) || h < 0 || h > 87600 || !validDate(last, true))
     throw Error("Confira a data da aplicação e a carência em horas.");
-  const end = new Date(new Date(last).getTime() + h * 3600000);
-  return day(end) + "T" + end.toTimeString().slice(0, 5);
+  return new Date(Date.parse(last + ":00Z") + h * 3600000)
+    .toISOString()
+    .slice(0, 16);
 }
 export const meta = (by: string, date = day()): RecordMeta => ({
   id: id(),
@@ -227,6 +247,20 @@ export function checkAnimal(f: Farm, a: Animal) {
     throw Error("Selecione a categoria e o sexo do animal.");
   if (a.sex === "Fêmea" && ["Reprodutor", "Bezerro"].includes(a.category))
     throw Error("Confira o sexo e a categoria do animal.");
+  if (
+    f.animals.some(
+      (child) =>
+        (child.mother === a.id && a.sex !== "Fêmea") ||
+        (child.father === a.id && a.sex !== "Macho"),
+    )
+  )
+    throw Error(
+      "A alteração de sexo é incompatível com a genealogia das crias.",
+    );
+  if (a.sex !== "Fêmea" && f.milk.some((m) => m.animal === a.id))
+    throw Error(
+      "Este animal tem histórico de ordenha. Revise a identificação.",
+    );
   if (!a.tag.trim()) throw Error("Informe o brinco do animal.");
   if (
     f.animals.some(
@@ -286,7 +320,7 @@ export function validateMilk(f: Farm, m: Milk) {
     throw Error("Selecione uma vaca ativa em lactação.");
   if (!["Manhã", "Tarde", "Noite"].includes(m.shift))
     throw Error("Selecione o turno.");
-  if (!m.date || !Number.isFinite(Date.parse(m.date)) || m.date > nowLocal())
+  if (!validDate(m.date, true) || m.date > nowLocal())
     throw Error("Informe a data e hora de uma ordenha já realizada.");
   if (
     ![m.liters, m.discard, m.internal].every(
@@ -316,7 +350,8 @@ export function balance(f: Farm, stockId: string, until = "9999-12-31") {
     price = 0;
   for (const m of f.moves
     .filter((x) => x.item === stockId && x.date <= until)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at))) {
+    // No mesmo dia vale a sequência de inclusão. Relógios dos aparelhos podem divergir.
+    .sort((a, b) => a.date.localeCompare(b.date))) {
     const next = round(quantity + m.qty, 3);
     if (next < 0)
       throw Error("Estoque insuficiente. Confira o saldo e a data de consumo.");

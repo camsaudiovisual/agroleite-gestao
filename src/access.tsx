@@ -32,60 +32,15 @@ import herd from "../assets/nelore.webp";
 import animal from "../assets/porto-feliz.webp";
 import "./access.css";
 
-export type User = {
-  id: string;
-  nome: string;
-  email: string;
-  provedor: string;
-  expira_em: number;
-  comercial: number;
-};
-export type Session = {
-  user: User | null;
-  google: boolean;
-  email: boolean;
-  unavailable?: boolean;
-};
+import {
+  type User,
+  type Session,
+  endpoint,
+  signOut,
+  errorText,
+  signOutPending,
+} from "./api.ts";
 export const SessionContext = createContext<User | null>(null);
-export async function endpoint<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch("/api/" + path, {
-    method: body === undefined ? "GET" : "POST",
-    cache: "no-store",
-    credentials: "same-origin",
-    headers: {
-      Accept: "application/json",
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.headers.get("Content-Type")?.includes("application/json"))
-    throw Error("Serviço de conta indisponível.");
-  const data = await res.json();
-  if (!res.ok)
-    throw Error(data.error || "Não foi possível realizar a operação.");
-  return data;
-}
-export async function session(): Promise<Session> {
-  try {
-    const value = await endpoint<Session>("auth/session");
-    if (typeof value.email !== "boolean" || typeof value.google !== "boolean")
-      throw Error();
-    return value;
-  } catch {
-    return { user: null, email: false, google: false, unavailable: true };
-  }
-}
-function errorText(error: unknown) {
-  if (error instanceof TypeError || error instanceof DOMException)
-    return "Não foi possível conectar. Confira a internet e tente novamente.";
-  return error instanceof Error ? error.message : "Não foi possível continuar.";
-}
-export async function signOut(all = false) {
-  await endpoint("auth/logout", { all });
-  localStorage.setItem("agroleite-saida", String(Date.now()));
-  location.replace("/entrar");
-}
 function ThemeButton() {
   const [dark, set] = useState(
     () => document.documentElement.dataset.theme === "dark",
@@ -138,7 +93,7 @@ const textByKind = {
   ],
   acesso: [
     "Entre para abrir seu painel",
-    "Acesse sua conta ou crie uma para registrar a produção da fazenda.",
+    "Entre para sincronizar as fazendas entre aparelhos. Em Dados neste aparelho, os registros ficam só no navegador.",
   ],
 };
 type Kind = keyof typeof textByKind;
@@ -164,14 +119,25 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
   useEffect(() => {
     document.title = title + " · AgroLeite Gestão";
   }, [title]);
+  useEffect(() => {
+    const back = (ev: PopStateEvent) => {
+      const dest = ev.state?.kind;
+      change(dest && Object.hasOwn(textByKind, dest) ? dest : initial);
+      fail("");
+      sent("");
+      toggle(false);
+    };
+    addEventListener("popstate", back);
+    return () => removeEventListener("popstate", back);
+  }, [initial]);
   function switchTo(next: Kind) {
     if (busy) return;
     change(next);
     fail("");
     sent("");
     toggle(false);
-    history.replaceState(
-      {},
+    history.pushState(
+      { kind: next },
       "",
       next === "acesso"
         ? "/painel"
@@ -263,8 +229,9 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
             )}
             {state.unavailable && (
               <p className="warning">
-                A entrada na conta requer conexão com o serviço. Os registros
-                locais continuam disponíveis.
+                {signOutPending()
+                  ? "Você saiu deste aparelho. Reconecte para confirmar a saída no servidor."
+                  : "A entrada na conta requer conexão. Os dados neste aparelho continuam disponíveis."}
               </p>
             )}
             {chooseGoogle && (
@@ -405,7 +372,7 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
                 </a>
                 <a className="link center" href="/registros">
                   <HardDrive size={17} />
-                  Meus registros neste aparelho
+                  Dados neste aparelho
                 </a>
               </div>
             )}
@@ -449,10 +416,14 @@ export function Landing({ user }: { user: User | null }) {
       <header>
         <div className="site-nav">
           <Brand href="/" />
+          <a href="/painel" className="mobile-login">
+            {user ? "Painel" : "Entrar"}
+          </a>
           <button
             className="icon site-menu"
             aria-expanded={menu}
-            aria-label="Abrir menu"
+            type="button"
+            aria-label={menu ? "Fechar menu" : "Abrir menu"}
             onClick={() => expand(!menu)}
           >
             {menu ? <X /> : <Menu />}
@@ -462,7 +433,7 @@ export function Landing({ user }: { user: User | null }) {
               Recursos
             </a>
             <a href="/painel?demo=1">Ver exemplo</a>
-            <a href="/registros">Meus registros</a>
+            <a href="/registros">Dados neste aparelho</a>
             <ThemeButton />
             <a href="/painel" className="btn primary">
               {user ? "Voltar ao painel" : "Entrar"}
@@ -570,8 +541,8 @@ export function AccountPanel() {
     return (
       <Panel title="Conta">
         <p className="hint">
-          O perfil local fica disponível para qualquer pessoa com acesso a este
-          navegador.
+          Os dados neste aparelho ficam disponíveis para qualquer pessoa com
+          acesso a este navegador.
         </p>
         <div className="actions">
           <a className="btn primary" href="/painel">
@@ -632,9 +603,18 @@ export function AccountPanel() {
           onClick={() =>
             act(async () => {
               download(
-                new Blob([JSON.stringify(await details(), null, 2)], {
-                  type: "application/json",
-                }),
+                new Blob(
+                  [
+                    JSON.stringify(
+                      await endpoint("conta/exportar", {}),
+                      null,
+                      2,
+                    ),
+                  ],
+                  {
+                    type: "application/json",
+                  },
+                ),
                 "agroleite-conta.json",
               );
             })

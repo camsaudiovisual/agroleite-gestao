@@ -20,7 +20,8 @@ import {
 } from "./domain.ts";
 import { useFarm, type Modal } from "./context.ts";
 import { Blank, Btn, Line, Sheet } from "./ui.tsx";
-import { titles, submitEntry } from "./actions.ts";
+import { titles } from "./actions.ts";
+import { saveEntry } from "./commands.ts";
 import { AlertTriangle, Check } from "lucide-react";
 type Option = string | [string, string];
 type FieldProps = {
@@ -350,6 +351,13 @@ function AnimalFields({ existing }: { existing?: Animal }) {
             value={existing?.father}
           />
           <Field
+            name="acquired"
+            type="date"
+            max={day()}
+            label="Data de aquisição"
+            value={existing?.acquired}
+          />
+          <Field
             name="price"
             label="Aquisição (R$)"
             type="number"
@@ -401,8 +409,8 @@ function Payment() {
   );
 }
 function Movement() {
-  const { f } = useFarm(),
-    [kind, setKind] = useState("Compra"),
+  const { f, money } = useFarm(),
+    [kind, setKind] = useState(money ? "Compra" : "Consumo"),
     [item, setItem] = useState(f.stock[0].id),
     s = f.stock.find((i) => i.id === item)!;
   return (
@@ -416,7 +424,11 @@ function Movement() {
       <Field
         name="kind"
         label="Operação"
-        options={["Compra", "Consumo", "Perda", "Entrada"]}
+        options={
+          money
+            ? ["Compra", "Consumo", "Perda", "Entrada"]
+            : ["Consumo", "Perda"]
+        }
         onChange={setKind}
       />
       <Field
@@ -481,21 +493,36 @@ function AnimalSelect({
     />
   );
 }
-function readPhoto(file: File) {
+async function readPhoto(file: File) {
   if (
     file.size > 2000000 ||
     !["image/jpeg", "image/png", "image/webp"].includes(file.type)
   )
     throw Error("Escolha uma foto JPG, PNG ou WebP com até 2 MB.");
-  return new Promise<string>((ok, fail) => {
-    const reader = new FileReader();
-    reader.onload = () => ok(String(reader.result));
-    reader.onerror = () => fail(Error("Falha ao ler a foto."));
-    reader.readAsDataURL(file);
-  });
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    for (const width of [1024, 800, 600, 400]) {
+      const scale = Math.min(1, width / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * scale));
+      canvas.height = Math.max(1, Math.round(image.height * scale));
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const value = canvas.toDataURL("image/jpeg", 0.82);
+      if (value.length <= 125000) return value;
+    }
+    throw Error("Não foi possível reduzir a foto. Escolha outra imagem.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 export function EntryForm({ modal }: { modal: Modal }) {
-  const { f, data, edit, open, close, notice, example } = useFarm(),
+  const { f, data, edit, open, close, notice, example, actor } = useFarm(),
     { kind: k, animal: a } = modal;
   const [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
@@ -527,12 +554,14 @@ export function EntryForm({ modal }: { modal: Modal }) {
       const photo = form.get("photoFile");
       if (photo instanceof File && photo.size > 0)
         form.set("photo", await readPhoto(photo));
-      await edit(heading, (farm, d) => submitEntry(farm, d, modal, form));
+      await edit(heading, (farm, d) => saveEntry(farm, d, modal, form, actor));
       close();
       notice(
         example
           ? "Alteração temporária no exemplo."
-          : "Registro salvo neste dispositivo.",
+          : actor && !data.cloud?.privateIds.includes(f.id)
+            ? "Salvo no aparelho. Envio automático."
+            : "Registro salvo neste dispositivo.",
       );
     } catch (e) {
       setError((e as Error).message);
@@ -563,7 +592,7 @@ export function EntryForm({ modal }: { modal: Modal }) {
       ) : (
         <form onSubmit={submit}>
           <div className="form">
-            {(profile || first) && (
+            {(profile || (first && !actor)) && (
               <Field
                 name="by"
                 label="Nome do produtor"
@@ -815,7 +844,10 @@ export function EntryForm({ modal }: { modal: Modal }) {
                 value={day()}
               />
             )}
-            {!profile && !isFarm && (
+            {actor && !profile && (
+              <p className="hint full">Responsável pelo registro · {actor}</p>
+            )}
+            {!actor && !profile && !isFarm && (
               <Field
                 name="by"
                 label="Responsável"

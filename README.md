@@ -2,11 +2,11 @@
 
 [Usar o painel](https://agroleite-gestao.pages.dev/painel) · [Explorar a fazenda de exemplo](https://agroleite-gestao.pages.dev/painel?demo=1)
 
-MVP para pequenos e médios produtores de leite. O painel abre com Google, e-mail e senha, acesso local ou um exemplo separado. O exemplo fica na memória e desaparece ao sair. Os cadastros reais desta versão ficam no navegador do aparelho, em IndexedDB. Instalar o app ou atualizar o site não transfere cadastros para outro celular. Exporte os dados em Meu perfil antes de limpar o navegador.
+MVP para pequenos e médios produtores de leite. O painel abre com Google, e-mail e senha, acesso local ou um exemplo separado. O exemplo fica na memória e desaparece ao sair. As novas fazendas de contas conectadas são gravadas no IndexedDB e sincronizadas com o Cloudflare D1. O modo **Dados neste aparelho** e fazendas criadas na versão anterior ficam separados. Exporte uma cópia antes de limpar o navegador.
 
 ## O que funciona
 
-- Produtor local, várias fazendas, piquetes, busca do rebanho, ficha individual, foto, genealogia, pesagem, baixa com histórico e eventos reprodutivos.
+- Contas Google e e-mail confirmado. Equipe com convites pessoais no painel, cinco perfis, seleção entre várias fazendas, piquetes, busca do rebanho, ficha individual, foto, genealogia, pesagem, baixa com histórico e eventos reprodutivos.
 - Ordenha individual ou por lote com volumes discriminados. Registro de tratamentos, carência em horas e bloqueio da venda. A carência usa os dados informados pelo responsável. Use a bula e a prescrição do médico-veterinário.
 - Insumos e volumosos por lote, compras integradas ao financeiro, custo médio, consumo, perdas, dietas com preços históricos e estoque mínimo.
 - Vendas, contas pendentes e liquidadas, caixa, despesa operacional, custo por litro, agenda, alertas locais, histórico, exportações CSV e JSON, impressão e PDF pelo navegador.
@@ -16,7 +16,9 @@ MVP para pequenos e médios produtores de leite. O painel abre com Google, e-mai
 
 Use Node.js 24 ou mais recente. Execute `npm ci`, `npm test`, `npm run build` e `npm run preview`. Para desenvolvimento, use `npm run dev`. O servidor fica em 127.0.0.1. Para trabalhar sem uma conta, abra /registros. O fluxo de conta exige as [configurações de identidade](docs/acesso.md).
 
-Com Playwright para Python, Chromium e WebKit instalados, execute `python -X utf8 tests/browser.py` para conferir os temas e `python -X utf8 tests/flows.py` para os fluxos de produção. O teste usa um servidor temporário de loopback e perfis limpos.
+Com Playwright para Python, Chromium e WebKit instalados, execute `python -X utf8 tests/browser.py` para conferir os temas e `python -X utf8 tests/flows.py` para os fluxos de produção. Execute `python -X utf8 tests/access.py` para verificar o acesso e `python -X utf8 tests/sync.py` para verificar duas sessões independentes, recarga offline e reconexão. Os testes usam 127.0.0.1, perfis limpos e uma identidade local de teste. Para verificar o SQL no emulador D1, execute `npm exec --yes --package=wrangler@4.177.0 -- node tests/d1.mjs`.
+
+Consulte a [API, banco e sincronização](docs/dados.md). A [arte do ícone](docs/icone.md) inclui os tamanhos usados pelo navegador, iPhone e Android.
 
 ## Publicação
 
@@ -24,7 +26,7 @@ O fluxo em `.github/workflows/deploy-cloudflare.yml` testa cada push em `master`
 
 ## Limites
 
-O provedor de acesso se conecta ao Google e ao Firebase Authentication através das Pages Functions. O cadastro de acesso usa Cloudflare D1. Os registros das fazendas ficam no navegador e ainda não sincronizam entre aparelhos. O modelo SaaS, lojas nativas e validação em fazendas reais são etapas separadas. Consulte [arquitetura e fases](docs/architecture.md).
+O provedor de acesso se conecta ao Google e ao Firebase Authentication através das Pages Functions. O Cloudflare D1 mantém contas, vínculos, auditoria e operações. A versão piloto não cobra assinaturas automaticamente. A distribuição pelas lojas e a validação em fazendas reais são etapas separadas. Consulte [arquitetura e fases](docs/architecture.md).
 
 ## Fotografias
 

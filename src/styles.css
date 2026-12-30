@@ -1919,3 +1919,38 @@ dd {
     padding: 8px 0;
   }
 }
+.sync-panel {
+  margin-bottom: 20px;
+  gap: 16px;
+}
+.sync-panel p {
+  margin: 8px 0 0;
+}
+.sync-conflict {
+  padding: 16px;
+  background: var(--amber-pale);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.sync-conflict ul {
+  padding-inline-start: 20px;
+  font-size: 14px;
+}
+.sync-panel .checkline {
+  align-items: flex-start;
+}
+.sync-panel .btn {
+  white-space: normal;
+}
+.cloud-warning {
+  background: var(--amber-pale);
+  color: var(--amber);
+}
+.cloud-warning button {
+  color: inherit;
+}
+@media (max-width: 680px) {
+  .bottom:has(a:nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

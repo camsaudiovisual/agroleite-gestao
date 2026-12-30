@@ -29,6 +29,10 @@ export type AppState = {
   close: () => void;
   notice: (message: string) => void;
   clock: string;
+  canWrite: (kind: string) => boolean;
+  money: boolean;
+  actor?: string;
+  sync: () => Promise<void>;
 };
 export const Context = createContext<AppState | null>(null);
 export const useFarm = () => useContext(Context)!;

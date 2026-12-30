@@ -1,3 +1,4 @@
+import { TeamPanel } from "./team.tsx";
 import { AccountPanel } from "./access.tsx";
 import { useState, type ReactNode } from "react";
 import {
@@ -93,7 +94,7 @@ function Rows<T extends { id: string }>({
   );
 }
 function Farms() {
-  const { data, f, edit, open, notice } = useFarm();
+  const { data, f, edit, open, notice, canWrite } = useFarm();
   const farms = data.farms.filter((x) => x.name);
   return (
     <div className="stack">
@@ -110,6 +111,8 @@ function Farms() {
                 [x.city, x.state].filter(Boolean).join(" / "),
                 !!x.area && num(x.area, 3) + " ha",
                 active(x).length + " animais ativos",
+                data.cloud?.access[x.id]?.plan &&
+                  "Plano " + data.cloud.access[x.id].plan,
               )}
               end={
                 x.id === f.id ? (
@@ -120,7 +123,9 @@ function Farms() {
               }
               action={
                 x.id === f.id
-                  ? () => open("editar")
+                  ? canWrite("editar")
+                    ? () => open("editar")
+                    : undefined
                   : () =>
                       edit("", (_, d) => {
                         d.active = x.id;
@@ -133,10 +138,11 @@ function Farms() {
         ) : (
           <Blank>Cadastre a primeira fazenda para começar.</Blank>
         )}
-        {f.name && (
+        {f.name && canWrite("editar") && (
           <Btn onClick={() => open("editar")}>Editar fazenda selecionada</Btn>
         )}
       </Panel>
+      <TeamPanel />
       {f.name && (
         <Panel
           title={"Piquetes de " + f.name}
@@ -383,6 +389,7 @@ export function AnimalSheet({ modal }: { modal: Modal }) {
     ["Mãe", animalInfo(f, a.mother || "")],
     ["Pai", animalInfo(f, a.father || "")],
     ["Origem", a.origin],
+    ["Data da aquisição", a.acquired ? dateBR(a.acquired) : ""],
     ["Aquisição", a.price ? brl(a.price) : ""],
     ["Cadastro", dateBR(a.date)],
     ["Responsável", a.by],
@@ -577,7 +584,7 @@ function Breeding() {
   );
 }
 function Feed() {
-  const { f } = useFarm();
+  const { f, money } = useFarm();
   return (
     <div className="stack">
       <Panel
@@ -603,7 +610,7 @@ function Feed() {
                 title={join(item.name, item.lot)}
                 detail={join(
                   item.kind,
-                  moneyPer(b.price) + "/" + item.unit,
+                  money && moneyPer(b.price) + "/" + item.unit,
                   item.expires && "Validade " + dateBR(item.expires),
                   consumed > 0 &&
                     num((b.quantity * 7) / consumed, 1) +
@@ -639,7 +646,7 @@ function Feed() {
                   animalInfo(f, m.animal),
                   m.lot,
                   m.notes,
-                  brl(Math.abs(m.qty) * m.price),
+                  money && brl(Math.abs(m.qty) * m.price),
                 )}
                 end={num(m.qty, 3) + " " + s.unit}
               />
@@ -659,15 +666,19 @@ function Feed() {
                 <summary>
                   {join(x.name, x.group)}
                   <small>
-                    {dateBR(x.date)} · {brl(total)}/animal por dia ·{" "}
-                    {moneyPer(total / kg)}/kg
+                    {dateBR(x.date)} · {num(kg, 3)} kg/animal por dia{" "}
+                    {money && (
+                      <>
+                        · {brl(total)}/dia · {moneyPer(total / kg)}/kg
+                      </>
+                    )}
                   </small>
                 </summary>
                 {x.items.map((i) => (
                   <Line
                     key={i.item}
                     title={stockInfo(f, i.item).name}
-                    detail={moneyPer(i.unitCost) + "/kg"}
+                    detail={money ? moneyPer(i.unitCost) + "/kg" : ""}
                     end={num(i.quantity, 3) + " kg"}
                   />
                 ))}
@@ -680,14 +691,14 @@ function Feed() {
                           "Vigência",
                           "Ingrediente",
                           "kg por dia",
-                          "R$ por kg",
+                          ...(money ? ["R$ por kg"] : []),
                         ],
                         ...x.items.map((i) => [
                           x.name,
                           dateBR(x.date),
                           stockInfo(f, i.item).name,
                           i.quantity,
-                          i.unitCost,
+                          ...(money ? [i.unitCost] : []),
                         ]),
                       ],
                       "dieta",
@@ -765,7 +776,9 @@ function Profile() {
         <p className="hint">
           {example
             ? "Dados de exemplo. Alterações temporárias."
-            : "Seus registros ficam neste navegador. Mantenha uma cópia em local seguro."}
+            : data.cloud && !data.cloud.privateIds.includes(f.id)
+              ? "Os lançamentos desta conta são sincronizados quando há conexão."
+              : "Seus registros ficam neste navegador. Mantenha uma cópia em local seguro."}
         </p>
         <div className="actions">
           <Btn onClick={() => backup(data)}>
@@ -1123,6 +1136,15 @@ function PeriodPage({ page }: { page: string }) {
   );
 }
 export function Pages({ page }: { page: string }) {
+  const { money } = useFarm();
+  if (!money && ["financeiro", "relatorios", "vendas"].includes(page))
+    return (
+      <Panel>
+        <Blank>
+          Seu perfil não tem acesso aos dados financeiros desta fazenda.
+        </Blank>
+      </Panel>
+    );
   if (page === "fazendas") return <Farms />;
   if (page === "rebanho") return <Herd />;
   if (page === "sanidade") return <HealthPage />;

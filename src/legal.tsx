@@ -44,19 +44,23 @@ export function Legal({ privacy }: { privacy: boolean }) {
           </p>
           <h2>Dados no aparelho</h2>
           <p>
-            O perfil Meus registros guarda os cadastros da fazenda, fotos e
+            A opção Dados neste aparelho guarda os cadastros da fazenda, fotos e
             lançamentos no navegador. Qualquer pessoa que use o mesmo perfil do
             navegador poderá abrir esses registros locais. A fazenda de exemplo
             usa dados fictícios, mantidos apenas durante a visita. Os registros
-            de uma conta ficam separados do perfil local.
+            de uma conta ficam separados do perfil local. A cópia offline de uma
+            conta fica no aparelho. A opção de reabrir sem conexão conserva a
+            identificação até o fim da sessão. Use apenas em aparelhos pessoais.
           </p>
           <h2>Infraestrutura e finalidade</h2>
           <p>
             O Cloudflare Pages hospeda o app. O Cloudflare D1 armazena a
-            identificação, sessões, datas de acesso e solicitações de suporte.
-            Google, Firebase e Cloudflare podem processar informações fora do
-            Brasil. Os dados são usados para a prestação do serviço, atendimento
-            e proteção das contas.
+            identificação, sessões, datas de acesso, solicitações de suporte e
+            os registros sincronizados das fazendas, incluindo fotos, rebanho,
+            estoque e finanças. Os usuários convidados veem os dados conforme o
+            perfil dado pelo titular. Google, Firebase e Cloudflare podem
+            processar informações fora do Brasil. Os dados são usados para a
+            prestação do serviço, atendimento e proteção das contas.
           </p>
           <p>
             Cookies técnicos preservam a sessão e conferem o retorno do Google.

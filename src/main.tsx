@@ -1,10 +1,15 @@
+import { SessionContext, Access, Landing } from "./access.tsx";
 import {
-  SessionContext,
-  Access,
-  Landing,
   session,
   type User,
-} from "./access.tsx";
+  bindAccount,
+  matchesAccount,
+  signOutPending,
+} from "./api.ts";
+import { useCloud, StorageSheet } from "./cloud.tsx";
+import { initialize, financialAccess, mayWrite } from "./commands.ts";
+import { rememberUser, offlineUser, actorName } from "./sync.ts";
+import { titles } from "./actions.ts";
 import { Legal } from "./legal.tsx";
 import { Update } from "./offline.tsx";
 import { createRoot } from "react-dom/client";
@@ -22,13 +27,10 @@ import {
   Plus,
   ArrowLeft,
   WifiOff,
-  Settings2,
   ChevronRight,
-  CloudOff,
-  Download,
 } from "lucide-react";
 import { type Data, nowLocal, day } from "./domain.ts";
-import { loadData, storeData, download, backup } from "./repository.ts";
+import { loadData, storeData, download } from "./repository.ts";
 import { type Modal, Context, alerts, type AppState } from "./context.ts";
 import {
   nav,
@@ -82,6 +84,7 @@ function App({
     let checking = false;
     const leave = () => location.replace("/painel");
     const check = async () => {
+      if (!matchesAccount(user.id)) return leave();
       if (
         checking ||
         !navigator.onLine ||
@@ -97,17 +100,25 @@ function App({
       }
     };
     const otherTab = (e: StorageEvent) => {
-      if (e.key === "agroleite-saida") leave();
+      if (
+        e.key === "agroleite-saida" ||
+        (e.key === "agroleite-sessao" && e.newValue !== user.id)
+      )
+        leave();
     };
     const timer = setTimeout(
       leave,
       Math.max(0, user.expira_em * 1000 - Date.now()),
     );
+    window.addEventListener("pageshow", check);
+    window.addEventListener("focus", check);
     window.addEventListener("online", check);
     document.addEventListener("visibilitychange", check);
     window.addEventListener("storage", otherTab);
     return () => {
       clearTimeout(timer);
+      window.removeEventListener("pageshow", check);
+      window.removeEventListener("focus", check);
       window.removeEventListener("online", check);
       window.removeEventListener("storage", otherTab);
       document.removeEventListener("visibilitychange", check);
@@ -132,6 +143,22 @@ function App({
   const data = sample || real,
     f = data.farms.find((x) => x.id === data.active)!,
     example = !!sample;
+  const sync = useCloud(
+    user,
+    real,
+    setReal,
+    saving,
+    !!(example || (modal && !["dados", "alertas"].includes(modal.kind))),
+  );
+  const rights = data.cloud?.access[f.id];
+  const money = !rights || financialAccess(rights.role);
+  const canWrite = (kind: string) => {
+    if (!rights || kind === "fazenda" || kind === "perfil") return true;
+    if (kind === "movimento" && rights.role === "employee")
+      return !rights.readonly;
+    return mayWrite(rights, kind, new FormData());
+  };
+  const actor = user && !example ? actorName(user) : undefined;
   const list = alerts(f, clock),
     title = nav.find((x) => x[0] === page)?.[1] || "Mais";
   const close = () => setModal(null);
@@ -151,10 +178,18 @@ function App({
     window.scrollTo(0, 0);
   }
   const open: AppState["open"] = (kind, opts = {}) => {
+    if (Object.hasOwn(titles, kind) && !canWrite(kind)) {
+      notice("Seu perfil tem acesso somente para consulta nesta operação.");
+      return;
+    }
     if (!f.name && gated.has(kind)) setModal({ kind: "fazenda" });
     else setModal({ kind, ...opts });
   };
   const edit: AppState["edit"] = async (what, change) => {
+    if (user && !example && !matchesAccount(user.id)) {
+      location.replace("/painel");
+      throw Error("A conta mudou em outra aba.");
+    }
     if (saving.current)
       throw Error("Aguarde a conclusão do lançamento anterior.");
     saving.current = true;
@@ -162,18 +197,14 @@ function App({
       const next = structuredClone(data),
         farm = next.farms.find((x) => x.id === f.id)!;
       change(farm, next);
-      if (what)
-        next.farms
-          .find((x) => x.id === next.active)!
-          .audit.push({
-            id: crypto.randomUUID(),
-            at: new Date().toISOString(),
-            by: next.owner || "Dispositivo local",
-            text: what,
-          });
       if (example) setSample(next);
       else {
         await storeData(next, scope);
+        if (user)
+          localStorage.setItem(
+            "agroleite-revisao",
+            scope + ":" + next.revision,
+          );
         setReal(next);
       }
     } catch (err) {
@@ -237,11 +268,22 @@ function App({
       </button>
       <button
         className="icon"
-        title="Armazenamento local"
-        aria-label="Armazenamento local"
+        title={user && !example ? sync.label : "Dados neste aparelho"}
+        aria-label={
+          user && !example
+            ? "Sincronização, " + sync.label
+            : "Dados neste aparelho"
+        }
         onClick={() => open("dados")}
       >
-        {offline ? <WifiOff /> : <HardDrive />}
+        {offline ? (
+          <WifiOff />
+        ) : user && !example ? (
+          <sync.Icon />
+        ) : (
+          <HardDrive />
+        )}
+        {!!sync.pending && !example && <sup>{sync.pending}</sup>}
       </button>
       <button
         className="icon"
@@ -256,7 +298,21 @@ function App({
   );
   return (
     <Context.Provider
-      value={{ data, f, example, setExample, open, close, edit, notice, clock }}
+      value={{
+        data,
+        f,
+        example,
+        setExample,
+        open,
+        close,
+        edit,
+        notice,
+        clock,
+        canWrite,
+        money,
+        actor,
+        sync: sync.sync,
+      }}
     >
       <a
         href="#principal"
@@ -287,8 +343,8 @@ function App({
             </button>
           ) : (
             <button onClick={() => open("dados")}>
-              <HardDrive />
-              Dados neste dispositivo
+              <sync.Icon />
+              {sync.label}
             </button>
           )}
         </div>
@@ -302,8 +358,38 @@ function App({
           </div>
         )}
         {offline && (
-          <div className="ribbon">Sem internet · registros locais</div>
+          <div className="ribbon">
+            {user && !sync.local && !example
+              ? "Sem internet. Sincronização ao reconectar."
+              : "Sem internet. Dados neste aparelho."}
+          </div>
         )}
+        {!example &&
+          user &&
+          (sync.conflicts > 0 || sync.problem) &&
+          !offline && (
+            <div className="ribbon cloud-warning">
+              {sync.conflicts
+                ? "Há lançamentos para revisar."
+                : "A sincronização foi interrompida."}
+              <button type="button" onClick={() => open("dados")}>
+                Ver sincronização
+              </button>
+            </div>
+          )}
+        {!example &&
+          !!data.cloud?.invitations.length &&
+          page !== "fazendas" && (
+            <div className="ribbon">
+              Convite para uma fazenda
+              <button
+                type="button"
+                onClick={() => (location.hash = "fazendas")}
+              >
+                Ver convite
+              </button>
+            </div>
+          )}
         <header>
           <div className="bar">
             <Brand />
@@ -346,6 +432,18 @@ function App({
               </span>
             </div>
           )}
+          {rights?.readonly && (
+            <p className="warning">
+              Assinatura em modo de consulta. Você pode consultar e exportar os
+              dados da fazenda.
+            </p>
+          )}
+          {data.cloud?.privateIds.includes(f.id) && (
+            <p className="warning">
+              Fazenda da versão anterior, salva só neste aparelho. Exporte uma
+              cópia em Meu perfil.
+            </p>
+          )}
           {f.legacy && (
             <p className="warning">
               Dados da versão anterior podem incluir exemplos. Ordenhas sem
@@ -374,17 +472,7 @@ function App({
         ) : modal.kind === "ficha" ? (
           <AnimalSheet modal={modal} />
         ) : modal.kind === "dados" ? (
-          <Sheet title="Armazenamento">
-            <p>
-              {example
-                ? "Este exemplo é temporário. As alterações somem ao sair."
-                : "Os registros ficam neste navegador. Não há sincronização entre aparelhos. Faça uma cópia antes de limpar os dados."}
-            </p>
-            <Btn onClick={() => backup(data)}>
-              <Download size={18} />
-              Exportar dados
-            </Btn>
-          </Sheet>
+          <StorageSheet user={user} data={data} sync={sync} example={example} />
         ) : modal.kind === "troca" ? (
           <Sheet title="Minhas fazendas">
             {data.farms.map((farm) => (
@@ -435,12 +523,19 @@ async function launch() {
     root.render(<App initial={await loadData()} />);
     return;
   }
+  if (signOutPending() && !navigator.onLine)
+    window.addEventListener("online", () => location.reload(), { once: true });
   const state = await session();
+  if (!state.unavailable) bindAccount(state.user?.id || "");
   if (path === "/") {
     root.render(<Landing user={state.user} />);
     return;
   }
-  const user = state.user;
+  const user =
+    state.user ||
+    (state.unavailable && !signOutPending() && path === "/painel"
+      ? offlineUser()
+      : null);
   if (!user) {
     root.render(
       <Access
@@ -457,8 +552,11 @@ async function launch() {
     return;
   }
   if (path !== "/painel") history.replaceState(null, "", "/painel");
+  bindAccount(user.id);
+  rememberUser(user);
   const data = await loadData("conta:" + user.id);
-  if (!data.owner) data.owner = user.nome;
+  initialize(data);
+  if (!data.owner) data.owner = actorName(user);
   root.render(
     <SessionContext.Provider value={user}>
       <App initial={data} user={user} />

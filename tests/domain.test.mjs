@@ -238,3 +238,50 @@ test("Importação antiga preserva dados e não libera ordenha sem animal identi
   assert.equal(t.saleable, 0);
   assert.throws(() => migrate("{}"));
 });
+test("Alteração não pode transformar mãe ou vaca com ordenha em reprodutor", () => {
+  const x = start(),
+    y = start();
+  x.entry("animal", {
+    tag: "13",
+    mother: x.id,
+    sex: "Fêmea",
+    category: "Bezerra",
+  });
+  y.milk();
+  for (const c of [x, y]) {
+    assert.throws(
+      () =>
+        c.entry(
+          "cadastro",
+          {
+            tag: "12",
+            sex: "Macho",
+            category: "Reprodutor",
+            notes: "correção",
+          },
+          { animal: c.id },
+        ),
+      /genealogia|ordenha/,
+    );
+    assert.equal(c.farm().animals[0].sex, "Fêmea");
+  }
+});
+test("Relógio atrasado entre compra e consumo do mesmo dia não inverte a ordem do estoque", () => {
+  const { entry, farm } = start();
+  entry("insumo", { name: "Milho", kind: "Ingrediente", unit: "kg", date: at });
+  const feed = farm().stock[0].id;
+  entry("movimento", { kind: "Compra", price: 2, qty: 10, date: at, feed });
+  entry("movimento", { kind: "Consumo", qty: 10, date: at, feed });
+  const f = farm();
+  f.moves[1].at = new Date(Date.parse(f.moves[0].at) - 10).toISOString();
+  assert.equal(balance(f, feed).quantity, 0);
+});
+test("Bezerra não pode ser convertida em vaca em lactação via evento", () => {
+  const { entry, farm } = start();
+  entry("animal", { sex: "Fêmea", category: "Bezerra", tag: "17" });
+  const calf = farm().animals[1].id;
+  assert.throws(
+    () => entry("evento", { animal: calf, kind: "Início de lactação" }),
+    /categoria/,
+  );
+});

@@ -44,6 +44,7 @@ import {
   animalName,
   type Farm,
 } from "./domain.ts";
+import { saveEntry } from "./commands.ts";
 import { useFarm, alerts } from "./context.ts";
 import herdPhoto from "../assets/nelore.webp";
 import profilePhoto from "../assets/porto-feliz.webp";
@@ -98,16 +99,21 @@ export function Links({
   items: NavItem[];
   current: string;
 }) {
-  return items.map(([path, label, Icon]) => (
-    <a
-      key={path}
-      href={"#" + path}
-      aria-current={path === current ? "page" : undefined}
-    >
-      <Icon size={21} />
-      <span>{label}</span>
-    </a>
-  ));
+  const { money } = useFarm();
+  return items
+    .filter(
+      ([k]) => money || !["financeiro", "vendas", "relatorios"].includes(k),
+    )
+    .map(([path, label, Icon]) => (
+      <a
+        key={path}
+        href={"#" + path}
+        aria-current={path === current ? "page" : undefined}
+      >
+        <Icon size={21} />
+        <span>{label}</span>
+      </a>
+    ));
 }
 export function Btn({
   children,
@@ -129,7 +135,8 @@ export function Add({
   label: string;
   animal?: string;
 }) {
-  const { open } = useFarm();
+  const { open, canWrite } = useFarm();
+  if (!canWrite(kind)) return null;
   return (
     <Btn className="primary" onClick={() => open(kind, { animal })}>
       <Plus size={19} />
@@ -271,7 +278,7 @@ export function AlertList() {
   );
 }
 export function Tasks({ short = false }: { short?: boolean }) {
-  const { f, edit, notice } = useFarm();
+  const { f, edit, notice, actor, canWrite } = useFarm();
   const list = f.tasks
     .filter((t) => !short || !t.done)
     .sort(
@@ -296,9 +303,18 @@ export function Tasks({ short = false }: { short?: boolean }) {
             <input
               type="checkbox"
               checked={t.done}
+              disabled={!canWrite("concluir")}
               onChange={() =>
-                edit("Tarefa · " + t.title, (x) => {
-                  x.tasks.find((a) => a.id === t.id)!.done = !t.done;
+                edit("Tarefa · " + t.title, (x, d) => {
+                  const form = new FormData();
+                  form.set("done", t.done ? "0" : "1");
+                  saveEntry(
+                    x,
+                    d,
+                    { kind: "concluir", item: t.id },
+                    form,
+                    actor,
+                  );
                 }).catch((e) => notice(e.message))
               }
             />
@@ -411,7 +427,7 @@ function Onboarding() {
   );
 }
 export function Quick() {
-  const { open, f, setExample } = useFarm();
+  const { open, f, setExample, money } = useFarm();
   const addKind = !f.name
     ? "fazenda"
     : !f.animals.length
@@ -433,13 +449,17 @@ export function Quick() {
     <section className="quick">
       <h2>Acesso rápido</h2>
       <div className="tiles">
-        {quick.map(([kind, name, Icon]) => (
-          <a key={kind} href={"#" + kind}>
-            <Icon size={29} />
-            {name}
-            <ChevronRight className="arrow" size={18} />
-          </a>
-        ))}
+        {quick
+          .filter(
+            ([kind]) => money || !["financeiro", "relatorios"].includes(kind),
+          )
+          .map(([kind, name, Icon]) => (
+            <a key={kind} href={"#" + kind}>
+              <Icon size={29} />
+              {name}
+              <ChevronRight className="arrow" size={18} />
+            </a>
+          ))}
       </div>
       <Btn className="primary mobile-register" onClick={() => open(addKind)}>
         <Plus size={20} />
@@ -457,7 +477,7 @@ export function Quick() {
   );
 }
 export function QuickSheet() {
-  const { open } = useFarm();
+  const { open, canWrite } = useFarm();
   const items: NavItem[] = [
     ["leite", "Ordenha", Milk],
     ["animal", "Animal", Cow],
@@ -470,18 +490,20 @@ export function QuickSheet() {
   ];
   return (
     <Sheet title="Registrar">
-      {items.map(([type, label, Icon]) => (
-        <Line
-          key={type}
-          action={() => open(type)}
-          title={
-            <span className="with-icon">
-              <Icon size={21} />
-              {label}
-            </span>
-          }
-        />
-      ))}
+      {items
+        .filter(([kind]) => canWrite(kind))
+        .map(([type, label, Icon]) => (
+          <Line
+            key={type}
+            action={() => open(type)}
+            title={
+              <span className="with-icon">
+                <Icon size={21} />
+                {label}
+              </span>
+            }
+          />
+        ))}
     </Sheet>
   );
 }
@@ -528,12 +550,12 @@ export function Chart({ f, end }: { f: Farm; end: string }) {
   );
 }
 export function HomePage() {
-  const { f, open } = useFarm();
+  const { f, open, money, canWrite } = useFarm();
   const [today, month] = [day(), day().slice(0, 8) + "01"];
   const t = totals(f, today, today),
     p = totals(f, month, today),
     cows = dairy(f).length;
-  if (!f.name || (!f.milk.length && !f.legacy))
+  if (!f.name || (!f.milk.length && !f.legacy && money && canWrite("animal")))
     return (
       <div className="welcome">
         <Onboarding />
@@ -552,14 +574,16 @@ export function HomePage() {
               <span>{vol(t.saleable)} comercializáveis hoje</span>
             </div>
           </div>
-          <a href="#financeiro" className="cost">
-            <strong>Custo operacional por litro</strong>
-            <b>{p.cost === null ? "Sem base" : brl(p.cost)}</b>
-            <ChevronRight size={18} />
-            <small>
-              De {dateBR(month)} a {dateBR(today)}
-            </small>
-          </a>
+          {money && (
+            <a href="#financeiro" className="cost">
+              <strong>Custo operacional por litro</strong>
+              <b>{p.cost === null ? "Sem base" : brl(p.cost)}</b>
+              <ChevronRight size={18} />
+              <small>
+                De {dateBR(month)} a {dateBR(today)}
+              </small>
+            </a>
+          )}
           <div className="summary-body">
             <div className="metrics">
               <Metric name="Rebanho ativo" value={active(f).length} />
@@ -580,7 +604,9 @@ export function HomePage() {
         <Chart f={f} end={today} />
       </div>
       <div className="stack rail">
-        {!f.finance.some((e) => e.type === "Despesa") &&
+        {money &&
+          canWrite("dinheiro") &&
+          !f.finance.some((e) => e.type === "Despesa") &&
           !f.moves.some((m) => m.qty < 0) && (
             <Panel title="Falta uma etapa">
               <p className="hint">
@@ -595,20 +621,24 @@ export function HomePage() {
           <AlertList />
         </Panel>
         <Tasks short />
-        <Panel
-          title="Caixa do mês"
-          actions={
-            <a className="link" href="#financeiro">
-              Ver <ChevronRight size={16} />
-            </a>
-          }
-        >
-          <Line title="Saldo realizado" end={brl(p.cash)} />
-        </Panel>
-        <Btn onClick={() => open("registrar")}>
-          <Plus size={20} />
-          Novo registro
-        </Btn>
+        {money && (
+          <Panel
+            title="Caixa do mês"
+            actions={
+              <a className="link" href="#financeiro">
+                Ver <ChevronRight size={16} />
+              </a>
+            }
+          >
+            <Line title="Saldo realizado" end={brl(p.cash)} />
+          </Panel>
+        )}
+        {canWrite("leite") && (
+          <Btn onClick={() => open("registrar")}>
+            <Plus size={20} />
+            Novo registro
+          </Btn>
+        )}
       </div>
     </div>
   );

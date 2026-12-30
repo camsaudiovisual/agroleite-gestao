@@ -1,6 +1,6 @@
 # Acesso ao AgroLeite Gestão
 
-O endereço público é https://agroleite-gestao.pages.dev. As telas de cadastro e acesso estão em /criar-conta, /entrar e /painel. O exemplo usa /painel?demo=1. O perfil que dispensa cadastro fica em /registros. Cada conta usa um espaço próprio no IndexedDB. O acesso à conta autentica a identidade. A tela de armazenamento explica o alcance dos registros.
+O endereço público é https://agroleite-gestao.pages.dev. As telas de cadastro e acesso estão em /criar-conta, /entrar e /painel. O exemplo usa /painel?demo=1. O perfil que dispensa cadastro fica em /registros. Cada conta usa um espaço próprio no IndexedDB. Em /painel, o app sincroniza as fazendas da conta. A rota /registros não sincroniza. A tela de sincronização explica o alcance dos registros.
 
 ## Serviços e publicação
 
@@ -21,5 +21,5 @@ A chave única do provedor é independente do endereço de e-mail. Cadastros com
 - Entre pelo Google e confirme a criação automática de uma única conta. Saia e entre novamente. Cancele uma tentativa e confira a mensagem em português.
 - Crie uma conta de e-mail controlada pelo testador com senha longa. Antes da confirmação, valide o bloqueio de entrada. Confirme o e-mail, entre, recupere a senha, saia de todas as sessões e confira dois navegadores.
 - Verifique a separação de duas contas, do perfil local e do exemplo. Faça uma exportação e confira que não há credenciais.
-- Simule falta de rede. O perfil local deve reabrir após a primeira visita concluída. Para iniciar uma sessão autenticada é preciso internet.
+- Simule falta de rede. O perfil local deve reabrir após a primeira visita concluída. Para iniciar uma sessão autenticada é preciso internet. Aba aberta pode ser recarregada sem rede até o vencimento da sessão. Em aparelho pessoal, a opção de reabrir offline permite também fechar e reabrir o navegador dentro desse prazo.
 - Exercite solicitações de privacidade com dados de teste, incluindo o tratamento na equipe comercial. Revise informações do controlador e prazos antes da oferta comercial.

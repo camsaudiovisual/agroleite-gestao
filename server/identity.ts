@@ -54,6 +54,8 @@ export async function readAccount(env: Env, request: Request) {
 export async function requireAccount(env: Env, request: Request) {
   const u = await readAccount(env, request);
   if (!u) throw new HttpError(401, "Entre novamente para continuar.");
+  if (request.headers.get("X-AgroLeite-Conta") !== u.id)
+    throw new HttpError(409, "A conta mudou em outra aba. Reabra o painel.");
   return u;
 }
 export async function startSession(
@@ -106,7 +108,7 @@ export async function startSession(
   return cookie(loginCookie, token, duration);
 }
 export async function logout(env: Env, request: Request, all: boolean) {
-  const user = await readAccount(env, request);
+  const user = await requireAccount(env, request);
   if (user) {
     const db = env.CONTAS;
     await db.batch([
@@ -307,6 +309,23 @@ export async function emailAction(
   const password = typeof fields.password === "string" ? fields.password : "";
   const confirmation = { ok: true, action: "confirmar" };
   await rate(env, "email", email, 12, 900);
+  if (
+    kind !== "entrar" &&
+    ["criar", "reenviar", "recuperar"].includes(kind) &&
+    (await env.CONTAS.prepare(
+      "SELECT 1 FROM usuarios WHERE email=? AND provedor='google'",
+    )
+      .bind(email)
+      .first())
+  ) {
+    if (kind === "recuperar") return json({ ok: true, action: "recuperar" });
+    if (
+      password &&
+      [...password].length <= 128 &&
+      (kind !== "criar" || [...password].length >= 12)
+    )
+      return json(confirmation);
+  }
   if (kind === "recuperar") {
     await rate(env, "recuperar", email, 3, 3600);
     await firebase(env, "sendOobCode", {

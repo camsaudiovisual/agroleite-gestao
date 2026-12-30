@@ -1,3 +1,5 @@
+import { manageTeam, teamInfo } from "./team.ts";
+import { listFarms, readFarm, syncEntry } from "./farms.ts";
 import {
   baseUrl,
   HttpError,
@@ -41,11 +43,32 @@ export async function api(
         privacyVersion,
       });
     }
-    if (request.method === "GET" && action === "auth/google/callback")
+    if (request.method === "GET" && action === "auth/google/callback") {
+      await rate(
+        env,
+        "retorno",
+        request.headers.get("cf-connecting-ip") || "local",
+        60,
+        600,
+      );
       return await googleCallback(env, request);
-    if (request.method === "GET" && action === "conta") {
+    }
+    if (
+      (request.method === "GET" && action === "conta") ||
+      action === "conta/exportar"
+    ) {
+      if (action === "conta/exportar") await body(request);
       const account = await requireAccount(env, request);
       const db = env.CONTAS;
+      if (action === "conta/exportar")
+        await rate(env, "exportacao", account.id, 10, 3600);
+      if (action === "conta/exportar")
+        await db
+          .prepare(
+            "INSERT INTO eventos_conta(id,usuario_id,criado_em,tipo) VALUES(?,?,?,'dados_exportados')",
+          )
+          .bind(crypto.randomUUID(), account.id, now())
+          .run();
       const [events, tickets] = await db.batch([
         db
           .prepare(
@@ -63,6 +86,29 @@ export async function api(
         events: events.results,
         tickets: tickets.results,
       });
+    }
+    if (
+      request.method === "GET" &&
+      (action === "fazendas" || action.startsWith("fazendas/"))
+    ) {
+      const account = await requireAccount(env, request);
+      return action === "fazendas"
+        ? await listFarms(env, account)
+        : await readFarm(env, account, action.slice(9), url.searchParams);
+    }
+    if (action.startsWith("equipe/")) {
+      const account = await requireAccount(env, request);
+      return request.method === "GET"
+        ? await teamInfo(env, account, action.slice(7))
+        : await manageTeam(env, account, action.slice(7), await body(request));
+    }
+    if (action === "sincronizar") {
+      const user = await requireAccount(env, request);
+      const payload = await body(request, 650000);
+      await rate(env, "sincronizacao", user.id, 300, 60);
+      if (JSON.stringify(payload).length > 128000)
+        await rate(env, "anexo", user.id, 50, 1800);
+      return await syncEntry(env, user, payload);
     }
     const values = await body(request);
     const ip = request.headers.get("cf-connecting-ip") || "local";

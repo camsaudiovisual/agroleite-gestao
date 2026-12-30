@@ -1,8 +1,10 @@
 import {
-  meta,
+  meta as recordMeta,
+  validDate,
+  units,
   day,
   nowLocal,
-  id,
+  id as generateId,
   plusHours,
   round,
   move,
@@ -33,6 +35,7 @@ export const titles: Record<string, string> = {
   tratamento: "Manejo sanitário",
   leite: "Registrar ordenha",
   tarefa: "Agendar tarefa",
+  concluir: "Alterar situação da tarefa",
   insumo: "Cadastrar item",
   movimento: "Movimentar estoque",
   dinheiro: "Lançamento financeiro",
@@ -49,6 +52,7 @@ export function readForm(form: FormData) {
     const s = get(key).replace(",", ".");
     const x = Number(s);
     if (
+      (s !== "" && !/^\d+(?:\.\d+)?$/.test(s)) ||
       !Number.isFinite(x) ||
       x < 0 ||
       x > 1e10 ||
@@ -64,15 +68,36 @@ export function readForm(form: FormData) {
   }
   return { get, n };
 }
-export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
+export function submitEntry(
+  f: Farm,
+  data: Data,
+  modal: Modal,
+  form: FormData,
+  origin?: { key: string; farmId: string; at: string },
+) {
+  let sequence = 0;
+  const id = () => (origin ? origin.key + "." + ++sequence : generateId());
+  const meta = (by: string, date: string) => ({
+    ...recordMeta(by, date),
+    id: id(),
+    at: origin?.at || new Date().toISOString(),
+  });
   const { get, n } = readForm(form),
     k = modal.kind;
   const date = get("date") || day(),
     by = get("by") || data.owner;
+  for (const field of ["date", "birth", "due", "expires", "acquired"])
+    if (get(field) && !validDate(get(field)))
+      throw Error("Informe uma data válida.");
+  for (const field of ["start", "last", "time"])
+    if (get(field) && !validDate(get(field), true))
+      throw Error("Informe data e hora válidas.");
   const base = meta(by, date),
     animal = get("animal") || modal.animal || "";
   if (!["tarefa", "perfil", "fazenda", "editar"].includes(k) && date > day())
     throw Error("A data não pode estar no futuro.");
+  if (k === "animal" && animal)
+    throw Error("O cadastro de um novo animal não pode alterar outro animal.");
   if (animal && !f.animals.some((a) => a.id === animal && a.status === "Ativo"))
     throw Error("Confira o animal e a propriedade selecionada.");
   if (
@@ -92,7 +117,13 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
     amount: number,
     ref = "",
   ) {
-    if (!types.includes(type) || amount < 0.01 || !description.trim())
+    if (
+      !types.includes(type) ||
+      !Number.isFinite(amount) ||
+      amount > 1e10 ||
+      amount < 0.01 ||
+      !description.trim()
+    )
       throw Error("Confira o tipo, o valor e a descrição.");
     if (ref && f.finance.some((e) => e.ref === ref))
       throw Error("Este registro já foi contabilizado.");
@@ -120,9 +151,16 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
     case "fazenda": {
       const isNew = k === "fazenda" && !!f.name,
         target = isNew ? emptyFarm() : f;
+      if (origin && isNew) target.id = origin.farmId;
       target.name = requireField("farm-name");
       target.city = requireField("city");
       target.state = requireField("state");
+      if (
+        !"AC AL AM AP BA CE DF ES GO MA MG MS MT PA PB PE PI PR RJ RN RO RR RS SC SE SP TO"
+          .split(" ")
+          .includes(target.state)
+      )
+        throw Error("Selecione uma UF válida.");
       target.area = n("area");
       if (get("by")) data.owner = get("by");
       if (isNew) {
@@ -155,6 +193,7 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
         category:
           get("category") === "Outra" ? requireField("other") : get("category"),
         origin: get("origin"),
+        acquired: get("acquired"),
         price: n("price", false, 2),
         status: "Ativo",
         blood: get("blood"),
@@ -162,6 +201,11 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
         father: get("father"),
         photo: get("photo") || previous?.photo,
       };
+      if (
+        a.acquired &&
+        (a.acquired > day() || (a.birth && a.acquired < a.birth))
+      )
+        throw Error("Confira a data de aquisição e o nascimento.");
       checkAnimal(f, a);
       if (previous) {
         f.events.push({
@@ -207,6 +251,20 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
     case "pesagem":
     case "evento": {
       const kind = k === "pesagem" ? "Pesagem" : requireField("kind");
+      if (
+        k === "evento" &&
+        ![
+          "Cio",
+          "Inseminação",
+          "Monta natural",
+          "Diagnóstico de gestação",
+          "Parto",
+          "Aborto",
+          "Secagem",
+          "Início de lactação",
+        ].includes(kind)
+      )
+        throw Error("Evento reprodutivo inválido.");
       f.events.push({
         ...base,
         animal,
@@ -225,11 +283,29 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
       if (kind === "Secagem" || kind === "Início de lactação") {
         const a = f.animals.find((a) => a.id === animal)!;
         if (a.sex !== "Fêmea") throw Error("Selecione uma fêmea.");
+        if (
+          a.category === "Bezerra" ||
+          (kind === "Secagem" && a.category !== "Vaca em lactação")
+        )
+          throw Error(
+            "A categoria do animal não permite essa mudança de lactação.",
+          );
         a.category = kind === "Secagem" ? "Vaca seca" : "Vaca em lactação";
       }
       break;
     }
     case "tratamento": {
+      if (
+        ![
+          "Tratamento",
+          "Vacina",
+          "Vermífugo",
+          "Exame",
+          "Procedimento",
+          "Doença",
+        ].includes(get("kind"))
+      )
+        throw Error("Tipo de manejo inválido.");
       const first = requireField("start"),
         last = requireField("last");
       if (
@@ -293,6 +369,13 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
       }
       break;
     }
+    case "concluir": {
+      const task = f.tasks.find((x) => x.id === modal.item);
+      if (!task || !["0", "1"].includes(get("done")))
+        throw Error("Tarefa inválida.");
+      task.done = get("done") === "1";
+      break;
+    }
     case "tarefa":
       f.tasks.push({
         ...base,
@@ -302,6 +385,19 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
       });
       break;
     case "insumo": {
+      if (
+        !units.includes(get("unit")) ||
+        ![
+          "Ingrediente",
+          "Volumoso",
+          "Ração",
+          "Medicamento",
+          "Vacina",
+          "Combustível",
+          "Material",
+        ].includes(get("kind"))
+      )
+        throw Error("Confira o grupo e a unidade do estoque.");
       const item = {
         ...base,
         name: requireField("name"),
@@ -368,7 +464,10 @@ export function submitEntry(f: Farm, data: Data, modal: Modal, form: FormData) {
       const items = f.stock
         .filter((s) => get("item-" + s.id))
         .map((s) => {
-          if (s.unit !== "kg")
+          if (
+            s.unit !== "kg" ||
+            !["Ingrediente", "Ração", "Volumoso"].includes(s.kind)
+          )
             throw Error("Use ingredientes em kg nesta formulação.");
           return {
             item: s.id,

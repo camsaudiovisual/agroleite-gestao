@@ -1,66 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DatabaseSync } from "node:sqlite";
-import { readFileSync, readdirSync } from "node:fs";
-import { api } from "../server/api.ts";
+import { setup } from "./helpers.mjs";
 import { startSession } from "../server/identity.ts";
 import { baseUrl, digest } from "../server/http.ts";
 
-// Os mesmos comandos SQL de produção rodam em SQLite temporário sem acessar usuários reais.
-function setup(t) {
-  const db = new DatabaseSync(":memory:");
-  t.after(() => db.close());
-  for (const file of readdirSync("database/identity")
-    .filter((s) => s.endsWith(".sql"))
-    .sort())
-    db.exec(readFileSync("database/identity/" + file, "utf8"));
-  const CONTAS = {
-    prepare(sql) {
-      const st = db.prepare(sql);
-      let args = [];
-      return {
-        bind(...values) {
-          args = values;
-          return this;
-        },
-        first() {
-          return st.get(...args) || null;
-        },
-        run() {
-          return st.run(...args);
-        },
-        all() {
-          return { results: st.all(...args) };
-        },
-      };
-    },
-    batch(list) {
-      db.exec("begin");
-      try {
-        const r = list.map((x) => x.all());
-        db.exec("commit");
-        return Promise.resolve(r);
-      } catch (err) {
-        db.exec("rollback");
-        throw err;
-      }
-    },
-  };
-  const env = {
-    CONTAS,
-    GOOGLE_CLIENT_ID: "cliente-de-teste",
-    GOOGLE_CLIENT_SECRET: "segredo-somente-do-teste",
-    FIREBASE_API_KEY: "simulacao-de-teste",
-  };
-  const req = (path = "auth/session", body, token = "", origin = baseUrl) =>
-    new Request(baseUrl + "/api/" + path, {
-      method: body ? "POST" : "GET",
-      headers: { origin, "content-type": "application/json", cookie: token },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  const call = (...args) => api(req(...args), env, () => {});
-  return { env, db, call, req };
-}
 test("Sessão é vinculada ao provedor e revogável. A senha e o token não constam do banco", async (t) => {
   const { db, env, call, req } = setup(t);
   const identity = {
@@ -239,4 +182,51 @@ test("Sem credenciais o serviço não aceita entrada e não divulga segredos", a
     ).status,
     503,
   );
+});
+
+test("Uma aba antiga não pode exportar, criar chamados nem encerrar a nova sessão", async (t) => {
+  const { call, login } = setup(t);
+  const a = await login("ana"),
+    b = await login("bia");
+  for (const [path, body] of [
+    ["conta", null],
+    ["conta/exportar", {}],
+    ["chamados", { category: "suporte", message: "ajuda" }],
+    ["auth/logout", { all: true }],
+  ]) {
+    const result = await call(path, body, b.token, baseUrl, a.user.id);
+    assert.equal(result.status, 409, path);
+  }
+  assert.equal((await call("conta", null, b.token, baseUrl, "")).status, 409);
+  assert.equal((await b.request("conta")).status, 200);
+  const dump = await (await b.request("conta/exportar", {})).json();
+  assert.equal(
+    dump.events.filter((x) => x.tipo === "dados_exportados").length,
+    1,
+  );
+});
+test("Cadastro com um e-mail já usado pelo Google evita conta duplicada sem revelar o provedor", async (t) => {
+  const { login, call } = setup(t);
+  const { user } = await login("ana");
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  let count = 0;
+  globalThis.fetch = async () => {
+    count++;
+    throw Error("Não deve criar conta");
+  };
+  for (const kind of ["criar", "reenviar"]) {
+    const resp = await call("auth/email/" + kind, {
+      email: user.email,
+      password: "frase de teste segura",
+    });
+    assert.deepEqual(await resp.json(), { ok: true, action: "confirmar" });
+  }
+  assert.deepEqual(
+    await (await call("auth/email/recuperar", { email: user.email })).json(),
+    { ok: true, action: "recuperar" },
+  );
+  assert.equal(count, 0);
 });
