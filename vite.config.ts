@@ -22,6 +22,10 @@ export default defineConfig({
           "/marca.svg",
           "/icone-192.png",
           "/icone-512.png",
+          "/icone-mascara-512.png",
+          "/apple-touch-icon.png",
+          "/favicon-32.png",
+          "/favicon-48.png",
           "/manifest.webmanifest",
           ...Object.keys(bundle)
             .filter((f) => f.startsWith("assets/"))
