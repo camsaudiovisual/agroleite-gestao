@@ -15,4 +15,5 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: 8604e017370cb0a022b2506a84802071
-          command: deploy worker.js
+          wranglerVersion: '4.177.0'
+          command: deploy worker.js --name agroleite-gestao
