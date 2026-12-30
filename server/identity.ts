@@ -191,7 +191,7 @@ export async function googleCallback(env: Env, request: Request) {
   try {
     const resp = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       signal: AbortSignal.timeout(10000),
       body: new URLSearchParams({
@@ -297,7 +297,7 @@ async function firebase(
           "Content-Type": "application/json",
           "X-Firebase-Locale": "pt-BR",
         },
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(12000),
         body: JSON.stringify(fields),
       },

@@ -73,6 +73,7 @@ test("Firebase em teste isolado exige confirmação. Cadastro e recuperação n�
   });
   globalThis.fetch = async (url, options) => {
     assert.equal(new URL(url).origin, "https://identitytoolkit.googleapis.com");
+    assert.equal(options?.redirect, "manual");
     const op = new URL(url).pathname.split(":")[1];
     if (op === "signUp" && exists)
       return Response.json(
@@ -266,6 +267,7 @@ test("Callback Google tolera pequena diferença de relógio e espaços nos segre
   globalThis.fetch = async (target, init) => {
     const href = String(target);
     if (href === "https://oauth2.googleapis.com/token") {
+      assert.equal(init?.redirect, "manual");
       const form = new URLSearchParams(String(init?.body || ""));
       assert.equal(form.get("client_id"), clientId);
       assert.equal(form.get("client_secret"), clientSecret);
