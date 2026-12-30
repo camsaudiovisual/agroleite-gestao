@@ -1,4 +1,5 @@
-import { SessionContext, Access, Landing } from "./access.tsx";
+import { Landing } from "./landing.tsx";
+import { SessionContext, Access } from "./access.tsx";
 import {
   session,
   type User,
@@ -350,7 +351,7 @@ function App({
         </div>
       </aside>
       <div className={"shell " + (home ? "home" : "")}>
-        <Update />
+        <Update busy={!!modal || sync.busy || saving.current} />
         {example && (
           <div className="ribbon">
             Exemplo · alterações temporárias
@@ -528,7 +529,7 @@ async function launch() {
   const state = await session();
   if (!state.unavailable) bindAccount(state.user?.id || "");
   if (path === "/") {
-    root.render(<Landing user={state.user} />);
+    root.render(<Landing state={state} />);
     return;
   }
   const user =

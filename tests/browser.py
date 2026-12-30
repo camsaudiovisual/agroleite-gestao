@@ -13,8 +13,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
 @contextlib.contextmanager
-def local_server():
-    with ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory='dist')) as server:
+def local_server(handler=Handler):
+    with ThreadingHTTPServer(('127.0.0.1',0),functools.partial(handler,directory='dist')) as server:
         thread=threading.Thread(target=server.serve_forever,daemon=True)
         thread.start()
         try:
@@ -25,7 +25,7 @@ def local_server():
 
 def snapshot(page,which):
     page.evaluate('document.fonts.ready')
-    page.evaluate('Promise.all([...document.images].map(i=>i.decode()))')
+    page.evaluate('Promise.all([...document.images].map(i=>{i.loading="eager";return i.decode()}))')
     page.screenshot(path='.qa/'+which+'.png',animations='disabled')
     assert page.evaluate('document.documentElement.scrollWidth<=window.innerWidth'),which
 

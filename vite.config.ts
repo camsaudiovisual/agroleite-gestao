@@ -6,6 +6,7 @@ const commit =
   process.env.GITHUB_SHA ||
   execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 export default defineConfig({
+  define: { "import.meta.env.VITE_AGROLEITE_VERSION": JSON.stringify(commit) },
   build: { target: "es2022" },
   plugins: [
     {
@@ -40,6 +41,7 @@ export default defineConfig({
           type: "asset",
           fileName: "sw.js",
           source: template
+            .replace("self.__AGROLEITE_COMMIT__", JSON.stringify(commit))
             .replace("self.__AGROLEITE_FILES__", JSON.stringify(files))
             .replace("self.__AGROLEITE_VERSION__", JSON.stringify(hash)),
         });

@@ -1,4 +1,5 @@
 // O cache só aceita arquivos públicos do build. Registros e respostas da API ficam fora.
+const commit = self.__AGROLEITE_COMMIT__;
 const files = self.__AGROLEITE_FILES__;
 const namePrefix = "agroleite-web-";
 const name = namePrefix + self.__AGROLEITE_VERSION__;
@@ -9,6 +10,16 @@ self.addEventListener("install", (event) => {
       await cache.addAll(
         files.map((path) => new Request(path, { cache: "reload" })),
       );
+      // Um nó da CDN ainda pode responder com o HTML da publicação anterior.
+      const html = await (await cache.match("/painel"))?.text();
+      const entry = files.find(
+        (path) => path.startsWith("/assets/index-") && path.endsWith(".js"),
+      );
+      if (!entry || !html?.includes(entry)) {
+        await caches.delete(name);
+        throw new Error("Aguarde a publicação completa do AgroLeite.");
+      }
+      await self.skipWaiting();
     })(),
   );
 });
@@ -26,7 +37,8 @@ self.addEventListener("activate", (event) => {
   );
 });
 self.addEventListener("message", (e) => {
-  if (e.data === "atualizar") self.skipWaiting();
+  if (e.data?.type === "agroleite-versao")
+    e.source?.postMessage({ type: "agroleite-versao", commit });
 });
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -39,6 +51,7 @@ self.addEventListener("fetch", (event) => {
       "/",
       "/painel",
       "/painel/",
+      "/administracao",
       "/registros",
       "/entrar",
       "/criar-conta",
@@ -51,11 +64,9 @@ self.addEventListener("fetch", (event) => {
     (async () => {
       const cache = await caches.open(name);
       if (page) {
-        try {
-          const response = await fetch(request);
-          if (response.ok) return response;
-        } catch {}
-        return (await cache.match("/painel")) || Response.error();
+        // Todas as rotas da PWA usam o mesmo HTML público. Sirva o HTML e os
+        // recursos da mesma versão, inclusive durante a publicação no Pages.
+        return (await cache.match("/painel")) || fetch(request);
       }
       return (await cache.match(pathname)) || fetch(request);
     })(),

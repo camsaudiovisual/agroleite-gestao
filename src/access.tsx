@@ -9,7 +9,6 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronRight,
   Download,
   Eye,
   EyeOff,
@@ -19,17 +18,12 @@ import {
   Sun,
   ShieldCheck,
   Mail,
-  Milk,
-  HeartPulse,
-  Wallet,
-  Menu,
-  X,
 } from "lucide-react";
-import { Brand, Btn, Panel, Cow, Line } from "./ui.tsx";
+import { Brand, Btn, Panel, Line } from "./ui.tsx";
 import { download } from "./repository.ts";
 import { Update } from "./offline.tsx";
 import herd from "../assets/nelore.webp";
-import animal from "../assets/porto-feliz.webp";
+
 import "./access.css";
 
 import {
@@ -41,7 +35,7 @@ import {
   signOutPending,
 } from "./api.ts";
 export const SessionContext = createContext<User | null>(null);
-function ThemeButton() {
+export function ThemeButton() {
   const [dark, set] = useState(
     () => document.documentElement.dataset.theme === "dark",
   );
@@ -61,7 +55,13 @@ function ThemeButton() {
     </button>
   );
 }
-function GoogleMark() {
+export async function startGoogle() {
+  const { url } = await endpoint<{ url: string }>("auth/google", {});
+  if (new URL(url).origin !== "https://accounts.google.com")
+    throw Error("Endereço de login inválido.");
+  location.assign(url);
+}
+export function GoogleMark() {
   return (
     <svg width="21" height="21" viewBox="0 0 24 24" fill="none" aria-hidden>
       <path
@@ -151,10 +151,7 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
     setBusy("google");
     fail("");
     try {
-      const { url } = await endpoint<{ url: string }>("auth/google", {});
-      if (new URL(url).origin !== "https://accounts.google.com")
-        throw Error("Endereço de login inválido.");
-      location.assign(url);
+      await startGoogle();
     } catch (err) {
       fail(errorText(err));
       setBusy("");
@@ -190,7 +187,7 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
   const chooseGoogle = state.google && (home || signup || login);
   return (
     <div className="access">
-      <Update />
+      <Update busy={!!busy} />
       <main className="access-shell">
         <section className="login-photo">
           <img src={herd} alt="Gado Nelore no pasto" fetchPriority="high" />
@@ -383,135 +380,6 @@ export function Access({ state, initial }: { state: Session; initial: Kind }) {
           </div>
         </section>
       </main>
-    </div>
-  );
-}
-export function Landing({ user }: { user: User | null }) {
-  const [menu, expand] = useState(false);
-  const features = [
-    {
-      icon: Cow,
-      name: "Rebanho",
-      text: "Encontre cada animal pelo brinco. Consulte pesagens, parentesco e mudanças de lote.",
-    },
-    {
-      icon: Milk,
-      name: "Ordenha",
-      text: "Registre litros por vaca ou lote. Separe o volume descartado e o consumo da fazenda.",
-    },
-    {
-      icon: HeartPulse,
-      name: "Manejo sanitário",
-      text: "Registre as aplicações e confira o prazo informado para cada animal antes de vender o leite.",
-    },
-    {
-      icon: Wallet,
-      name: "Custo por litro",
-      text: "Compare as despesas da produção com os litros do período e confira o cálculo.",
-    },
-  ];
-  return (
-    <div className="site">
-      <Update />
-      <header>
-        <div className="site-nav">
-          <Brand href="/" />
-          <a href="/painel" className="mobile-login">
-            {user ? "Painel" : "Entrar"}
-          </a>
-          <button
-            className="icon site-menu"
-            aria-expanded={menu}
-            type="button"
-            aria-label={menu ? "Fechar menu" : "Abrir menu"}
-            onClick={() => expand(!menu)}
-          >
-            {menu ? <X /> : <Menu />}
-          </button>
-          <nav className={menu ? "expanded" : ""}>
-            <a href="#recursos" onClick={() => expand(false)}>
-              Recursos
-            </a>
-            <a href="/painel?demo=1">Ver exemplo</a>
-            <a href="/registros">Dados neste aparelho</a>
-            <ThemeButton />
-            <a href="/painel" className="btn primary">
-              {user ? "Voltar ao painel" : "Entrar"}
-              <ArrowRight size={17} />
-            </a>
-          </nav>
-        </div>
-      </header>
-      <main className="marketing">
-        <section className="hero-site">
-          <div className="hero-copy">
-            <h1>
-              Quanto custa produzir um litro de leite <em>na sua fazenda?</em>
-            </h1>
-            <p>
-              Registre a ordenha, acompanhe o rebanho e veja quanto sobra depois
-              dos gastos. Mesmo sem internet, você pode lançar os dados no
-              aparelho.
-            </p>
-            <div className="actions">
-              <a
-                className="btn primary"
-                href={user ? "/painel" : "/criar-conta"}
-              >
-                {user ? "Abrir painel" : "Criar conta"}
-                <ArrowRight size={20} />
-              </a>
-              <a className="btn" href="/painel?demo=1">
-                Explorar exemplo
-              </a>
-            </div>
-          </div>
-          <div className="hero-image">
-            <img
-              src={herd}
-              alt="Rebanho de gado Nelore no pasto"
-              fetchPriority="high"
-            />
-          </div>
-        </section>
-        <section className="site-features" id="recursos">
-          <h2>Da ordenha ao fechamento do mês</h2>
-          <div>
-            {features.map(({ icon: Icon, name, text }) => (
-              <article key={name}>
-                <Icon size={31} />
-                <h3>{name}</h3>
-                <p>{text}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-        <section className="try-panel">
-          <img
-            src={animal}
-            alt="Nelore em Porto Feliz, São Paulo"
-            loading="lazy"
-          />
-          <div>
-            <h2>Conheça a rotina de uma fazenda de exemplo</h2>
-            <p>
-              Abra o painel com registros fictícios. As alterações feitas ali
-              somem ao sair do exemplo.
-            </p>
-            <a className="btn" href="/painel?demo=1">
-              Ver o painel <ChevronRight size={19} />
-            </a>
-          </div>
-        </section>
-      </main>
-      <footer className="site-nav">
-        <Brand href="/" />
-        <nav>
-          <a href="/privacidade">Privacidade</a>
-          <a href="/termos">Termos de uso</a>
-          <a href="/painel">Acessar painel</a>
-        </nav>
-      </footer>
     </div>
   );
 }

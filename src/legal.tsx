@@ -1,8 +1,10 @@
+import { Update } from "./offline.tsx";
 export function Legal({ privacy }: { privacy: boolean }) {
   const title = privacy ? "Política de Privacidade" : "Termos de Uso";
   document.title = title + " · AgroLeite Gestão";
   return (
     <main className="legal">
+      <Update />
       <div className="actions">
         <a href="/">AgroLeite Gestão</a>
         <a href="/painel">Acessar painel</a>

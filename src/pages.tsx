@@ -207,7 +207,7 @@ function Herd() {
             value={status}
             onChange={(e) => setStatus(e.target.value)}
           >
-            <option value="">Todas as situações</option>
+            <option value="">Situações</option>
             {options(statusList)}
           </select>
           <select
@@ -215,7 +215,7 @@ function Herd() {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
-            <option value="">Todas as categorias</option>
+            <option value="">Categorias</option>
             {options(f.animals.map((a) => a.category))}
           </select>
           <select
@@ -223,7 +223,7 @@ function Herd() {
             value={breed}
             onChange={(e) => setBreed(e.target.value)}
           >
-            <option value="">Todas as raças</option>
+            <option value="">Raças</option>
             {options(f.animals.map((a) => a.breed))}
           </select>
         </div>

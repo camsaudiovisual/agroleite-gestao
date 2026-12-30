@@ -58,6 +58,7 @@ export function TeamPanel() {
       if (admin && expanded) await refresh();
       await sync();
       note(message);
+      return true;
     } catch (err) {
       fail(errorText(err));
     } finally {
@@ -66,12 +67,15 @@ export function TeamPanel() {
   }
   function invite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const email = String(new FormData(e.currentTarget).get("email"));
+    const form = e.currentTarget;
+    const email = String(new FormData(form).get("email"));
     void change(
       "convidar",
       { email, role },
       "Convite criado. A pessoa verá o convite em Fazendas ao entrar com esse e-mail. Nenhum e-mail foi enviado.",
-    );
+    ).then((saved) => {
+      if (saved) form.reset();
+    });
   }
   return (
     <>
