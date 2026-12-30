@@ -14,6 +14,7 @@ export async function loadData(scope = "local"): Promise<Data> {
     if (current) {
       if (current.version !== 3)
         throw Error("Os dados exigem uma versão mais nova.");
+      for (const farm of current.farms) farm.assets ??= [];
       return current;
     }
     const initial =

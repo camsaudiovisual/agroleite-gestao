@@ -1,3 +1,6 @@
+import { AssistantPage } from "./AssistantPage.tsx";
+import { Economics } from "./EconomicsPanel.tsx";
+import { cashEntries } from "./economics.ts";
 import { RangeDate, ReportExport } from "./ReportExport.tsx";
 import { TeamPanel } from "./team.tsx";
 import { AccountPanel } from "./access.tsx";
@@ -24,6 +27,7 @@ import {
   day,
   dairy,
   inPeriod,
+  moneyPer,
   normalized,
   num,
   offsetDay,
@@ -33,6 +37,7 @@ import {
   sum,
   totals,
   vol,
+  validDate,
   type Farm,
   type Health,
   type Milk,
@@ -62,12 +67,6 @@ const join = (...items: (string | undefined | false)[]) =>
   items.filter(Boolean).join(" · ");
 const animalInfo = (f: Farm, id?: string) => (id ? animalName(f, id) : "");
 const stockInfo = (f: Farm, id: string) => f.stock.find((x) => x.id === id)!;
-const moneyPer = (value: number) =>
-  "R$ " +
-  value.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
-  });
 const reproduction = (kind: string) =>
   !["Pesagem", "Alteração cadastral", ...statusList].includes(kind);
 function Rows<T extends { id: string }>({
@@ -810,9 +809,14 @@ function Profile() {
   );
 }
 function PeriodPage({ page }: { page: string }) {
-  const { f, open, money: financial } = useFarm(),
-    [start, from] = useState(day().slice(0, 8) + "01"),
-    [end, until] = useState(day()),
+  const params = new URLSearchParams(location.hash.split("?")[1]);
+  const initial = params.get("de") || "",
+    final = params.get("ate") || "";
+  const { f, open, money: financial, canWrite } = useFarm(),
+    [start, from] = useState(
+      validDate(initial) ? initial : day().slice(0, 8) + "01",
+    ),
+    [end, until] = useState(validDate(final) ? final : day()),
     [account, setAccount] = useState("Todas");
   const within = (r: RecordMeta) => inPeriod(r.date, start, end),
     t = totals(f, start, end);
@@ -823,12 +827,13 @@ function PeriodPage({ page }: { page: string }) {
     production = page === "ordenha";
   const cashable = (x: (typeof finance)[number]) =>
     x.type !== "Custo econômico" && !x.paid;
-  const money = finance.filter(
-    (x) =>
-      account === "Todas" ||
-      (account === "Pendentes" && cashable(x)) ||
-      (account === "Pagas" && x.paid),
-  );
+  const paid = cashEntries(f.finance, start, end);
+  const money =
+    account === "Pagas"
+      ? paid
+      : account === "Pendentes"
+        ? ordered(f.finance.filter(cashable))
+        : finance;
   const byCow = new Map<string, number>();
   for (const m of milk)
     byCow.set(m.animal, (byCow.get(m.animal) || 0) + m.liters);
@@ -985,6 +990,7 @@ function PeriodPage({ page }: { page: string }) {
                   )}
                 </details>
               </Panel>
+              <Economics start={start} end={end} interactive={fin} />
               {fin && (
                 <Panel
                   title="Lançamentos"
@@ -1000,6 +1006,13 @@ function PeriodPage({ page }: { page: string }) {
                     </select>
                   }
                 >
+                  <p className="hint">
+                    {account === "Pagas"
+                      ? "Por data de pagamento ou recebimento. Inclui contas de períodos anteriores."
+                      : account === "Pendentes"
+                        ? "Todas as contas em aberto, inclusive de períodos anteriores."
+                        : "Por data de competência."}
+                  </p>
                   <Rows
                     rows={money}
                     render={(x) => (
@@ -1029,7 +1042,7 @@ function PeriodPage({ page }: { page: string }) {
                           )}
                         </p>
                         <div className="actions">
-                          {cashable(x) && (
+                          {cashable(x) && canWrite("quitar") && (
                             <Btn onClick={() => open("quitar", { item: x.id })}>
                               <Check size={17} />
                               {x.type === "Receita"
@@ -1037,13 +1050,15 @@ function PeriodPage({ page }: { page: string }) {
                                 : "Marcar pagamento"}
                             </Btn>
                           )}
-                          {!x.ref && (
-                            <Btn
-                              onClick={() => open("correcao", { item: x.id })}
-                            >
-                              Corrigir valor
-                            </Btn>
-                          )}
+                          {!x.ref &&
+                            canWrite("correcao") &&
+                            !f.assets.some((a) => a.investment === x.id) && (
+                              <Btn
+                                onClick={() => open("correcao", { item: x.id })}
+                              >
+                                Corrigir valor
+                              </Btn>
+                            )}
                           {x.ref && (
                             <p className="hint">
                               Gerado automaticamente pela operação de origem.
@@ -1097,7 +1112,32 @@ function PeriodPage({ page }: { page: string }) {
                       }
                     >
                       <Download size={18} />
-                      Financeiro CSV
+                      Competência CSV
+                    </Btn>
+                    <Btn
+                      disabled={!paid.length}
+                      onClick={() =>
+                        csv(
+                          [
+                            [
+                              "Liquidação",
+                              "Competência",
+                              "Descrição",
+                              "Movimento (R$)",
+                            ],
+                            ...paid.map((x) => [
+                              dateBR(x.paid),
+                              dateBR(x.date),
+                              x.description,
+                              x.type === "Receita" ? x.amount : -x.amount,
+                            ]),
+                          ],
+                          "caixa",
+                        )
+                      }
+                    >
+                      <Download size={18} />
+                      Caixa CSV
                     </Btn>
                     <Btn
                       disabled={!ranking.length}
@@ -1139,6 +1179,7 @@ export function Pages({ page }: { page: string }) {
         </Blank>
       </Panel>
     );
+  if (page === "assistente") return <AssistantPage />;
   if (page === "fazendas") return <Farms />;
   if (page === "rebanho") return <Herd />;
   if (page === "sanidade") return <HealthPage />;

@@ -6,6 +6,7 @@ import {
   type ComponentType,
 } from "react";
 import {
+  MessageCircleQuestionMark,
   AlertTriangle,
   ArrowUpRight,
   CalendarCheck,
@@ -81,6 +82,7 @@ export const nav: NavItem[] = [
   ["financeiro", "Financeiro", Wallet],
   ["vendas", "Vendas de leite", HandCoins],
   ["relatorios", "Relatórios", ChartNoAxesCombined],
+  ["assistente", "Assistente", MessageCircleQuestionMark],
   ["perfil", "Meu perfil", Settings2],
 ];
 export function Brand({ href = "#inicio" }: { href?: string }) {

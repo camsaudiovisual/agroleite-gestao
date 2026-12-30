@@ -1,3 +1,4 @@
+import { assetKinds, maturity } from "./economics.ts";
 import {
   meta as recordMeta,
   validDate,
@@ -39,6 +40,8 @@ export const titles: Record<string, string> = {
   insumo: "Cadastrar item",
   movimento: "Movimentar estoque",
   dinheiro: "Lançamento financeiro",
+  ativo: "Cadastrar bem",
+  encerrarAtivo: "Encerrar apropriação",
   venda: "Venda de leite",
   dieta: "Nova dieta",
   perfil: "Meu perfil",
@@ -237,14 +240,28 @@ export function submitEntry(
     }
     case "baixa": {
       const a = f.animals.find((a) => a.id === animal)!;
-      if (!statusList.slice(1).includes(get("status")))
+      const status = requireField("status"),
+        notes = requireField("notes");
+      if (!statusList.slice(1).includes(status))
         throw Error("Situação inválida.");
-      a.status = requireField("status");
+      const linked = f.assets.find((v) => v.animal === animal);
+      if (linked) {
+        if (date < linked.date)
+          throw Error("A saída antecede a entrada em uso do bem.");
+        if (
+          date < maturity(linked.date, linked.months) &&
+          (!linked.retired || date < linked.retired)
+        ) {
+          linked.retired = date;
+          linked.reason = notes;
+        }
+      }
+      a.status = status;
       f.events.push({
         ...base,
         animal,
         kind: a.status,
-        notes: requireField("notes"),
+        notes,
       });
       break;
     }
@@ -515,6 +532,81 @@ export function submitEntry(
       );
       break;
     }
+    case "ativo": {
+      const kind = requireField("kind"),
+        name = requireField("name");
+      const months = n("months", true, 0),
+        residual = n("residual", false, 2),
+        rate = n("rate", false, 2);
+      const investment = get("investment");
+      const purchase = f.finance.find(
+        (e) => e.id === investment && e.type === "Investimento",
+      );
+      if (
+        investment &&
+        (!purchase ||
+          purchase.date > date ||
+          f.assets.some((a) => a.investment === investment))
+      )
+        throw Error(
+          "Selecione um investimento anterior ou igual à entrada em uso e ainda não vinculado.",
+        );
+      const acquisition = purchase?.amount ?? n("value", true, 2);
+      if (
+        !assetKinds.includes(kind) ||
+        months > 1200 ||
+        rate > 100 ||
+        residual > acquisition
+      )
+        throw Error(
+          "Confira o tipo, a vida útil, o valor residual e a taxa anual.",
+        );
+      if (
+        (kind === "Animal produtivo") !== !!animal ||
+        (animal && f.assets.some((a) => a.animal === animal))
+      )
+        throw Error("Vincule uma única vez o animal produtivo.");
+      if (animal) {
+        const cow = f.animals.find((a) => a.id === animal)!;
+        if (
+          (cow.birth && date < cow.birth) ||
+          (cow.acquired && date < cow.acquired)
+        )
+          throw Error(
+            "A entrada em uso antecede o nascimento ou a aquisição do animal.",
+          );
+      }
+      if (purchase?.animal && purchase.animal !== animal)
+        throw Error("O investimento pertence a outro animal.");
+      f.assets.push({
+        ...base,
+        kind,
+        name,
+        animal,
+        months,
+        acquisition,
+        residual,
+        rate,
+        investment,
+        retired: "",
+        reason: "",
+      });
+      break;
+    }
+    case "encerrarAtivo": {
+      const asset = f.assets.find((a) => a.id === modal.item);
+      if (
+        !asset ||
+        asset.retired ||
+        date < asset.date ||
+        date >= maturity(asset.date, asset.months)
+      )
+        throw Error("Confira o bem e a data de encerramento.");
+      const reason = requireField("notes");
+      asset.reason = reason;
+      asset.retired = date;
+      break;
+    }
     case "dinheiro":
       finance(
         get("ftype"),
@@ -534,6 +626,10 @@ export function submitEntry(
     case "correcao": {
       const e = f.finance.find((x) => x.id === modal.item);
       if (!e || e.ref) throw Error("Corrija a operação de origem.");
+      if (f.assets.some((a) => a.investment === e.id))
+        throw Error(
+          "Valor vinculado a um bem. Preserve a base de depreciação.",
+        );
       const before = e.amount;
       e.amount = n("value", true, 2);
       f.audit.push({

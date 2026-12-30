@@ -108,7 +108,9 @@ const needs: Record<string, TableKey[]> = {
   piquete: [],
   animal: ["animals"],
   cadastro: ["animals", "milk"],
-  baixa: ["animals"],
+  baixa: ["animals", "assets"],
+  ativo: ["assets", "animals", "finance"],
+  encerrarAtivo: ["assets"],
   evento: ["animals"],
   pesagem: ["animals"],
   tratamento: ["animals"],
@@ -121,7 +123,7 @@ const needs: Record<string, TableKey[]> = {
   venda: ["milk", "sales", "health", "animals"],
   dinheiro: ["animals"],
   quitar: ["finance"],
-  correcao: ["finance"],
+  correcao: ["finance", "assets"],
 };
 async function readRows(
   db: D1Database,
@@ -135,7 +137,7 @@ async function readRows(
   const keys = kind
     ? needs[kind]
     : tableKeys.filter(
-        (k) => money || !["sales", "finance", "audit"].includes(k),
+        (k) => money || !["sales", "finance", "audit", "assets"].includes(k),
       );
   if (!keys) throw new HttpError(422, "Ação desconhecida.");
   const sql = [accessQuery(db, user, a.id)];

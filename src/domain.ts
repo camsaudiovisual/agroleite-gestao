@@ -98,7 +98,20 @@ export type Diet = RecordMeta & {
   group: string;
   items: { item: string; quantity: number; unitCost: number }[];
 };
+export type Asset = RecordMeta & {
+  name: string;
+  kind: string;
+  acquisition: number;
+  residual: number;
+  months: number;
+  rate: number;
+  investment: string;
+  animal: string;
+  retired: string;
+  reason: string;
+};
 export type Farm = {
+  assets: Asset[];
   id: string;
   name: string;
   city: string;
@@ -149,6 +162,12 @@ export const num = (value: number, max = 2) =>
   value.toLocaleString("pt-BR", { maximumFractionDigits: max });
 export const brl = (value: number) =>
   value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+export const moneyPer = (value: number) =>
+  "R$ " +
+  value.toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
 export const round = (v: number, digits = 2) =>
   Math.round((v + Number.EPSILON) * 10 ** digits) / 10 ** digits;
 export const vol = (n: number) => num(round(n, 3), 3) + " L";
@@ -212,6 +231,7 @@ export const emptyFarm = (): Farm => ({
   milk: [],
   health: [],
   finance: [],
+  assets: [],
   stock: [],
   moves: [],
   events: [],

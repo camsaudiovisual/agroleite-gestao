@@ -1,3 +1,4 @@
+import { economics, costHistory } from "./economics.ts";
 import {
   animalName,
   available,
@@ -10,7 +11,6 @@ import {
   round,
   statusList,
   sum,
-  totals,
   validDate,
   type Farm,
   type RecordMeta,
@@ -546,8 +546,46 @@ export function makeReport(
         s.by,
       ]),
     );
-  if (kind === "custos" && [...f.finance, ...f.moves, ...f.milk].some(within)) {
-    const t = totals(f, start, end);
+  const summary = kind === "custos" ? economics(f, start, end) : null;
+  if (summary?.hasData) {
+    const t = summary;
+    notes.push(
+      "Apuração gerencial pelos registros disponíveis. Componentes sem lançamentos ficam fora do cálculo. Investimentos afetam o caixa na liquidação.",
+    );
+    add(
+      "Bens em uso",
+      [
+        "Bem",
+        "Tipo",
+        "Entrada em uso",
+        "Encerramento",
+        "Dias",
+        "Base (R$)",
+        "Residual (R$)",
+        "Vida (meses)",
+        "Taxa anual (%)",
+        "Depreciação (R$)",
+        "Capital (R$)",
+      ],
+      t.assets.map(({ asset: a, days, depreciation, factor }) => [
+        a.name,
+        a.kind,
+        dateBR(a.date),
+        a.retired ? dateBR(a.retired) + " · " + a.reason : "—",
+        days,
+        a.acquisition,
+        a.residual,
+        a.months,
+        a.rate,
+        depreciation,
+        factor,
+      ]),
+    );
+    add(
+      "Participação no COE",
+      ["Grupo", "Custo (R$)", "Participação (%)"],
+      t.breakdown.map((g) => [g.name, g.cost, value(g.share)]),
+    );
     add(
       "Resumo de custos",
       ["Indicador", "Valor", "Unidade", "Critério"],
@@ -575,6 +613,67 @@ export function makeReport(
           round(t.revenue - t.expense),
           "R$",
           "Receita bruta menos custo operacional efetivo",
+        ],
+        [
+          "Depreciação",
+          t.depreciation,
+          "R$",
+          "Valor inicial menos residual, proporcional aos dias em uso na vida útil",
+        ],
+        [
+          "Mão de obra familiar",
+          t.family,
+          "R$",
+          "Custo econômico informado para o trabalho familiar",
+        ],
+        [
+          "Custo operacional total",
+          t.cot,
+          "R$",
+          "COE mais depreciação e mão de obra familiar",
+        ],
+        ["Margem líquida operacional", t.net, "R$", "Receita bruta menos COT"],
+        [
+          "Remuneração do capital nos bens",
+          t.factor,
+          "R$",
+          "Capital médio vezes taxa anual e dias em uso sobre 365",
+        ],
+        [
+          "Outros custos econômicos",
+          t.other,
+          "R$",
+          "Custos sem desembolso, exceto mão de obra familiar",
+        ],
+        [
+          "Custo total",
+          t.total,
+          "R$",
+          "COT mais remuneração dos bens e outros custos econômicos",
+        ],
+        [
+          "Resultado econômico",
+          t.profit,
+          "R$",
+          "Receita bruta menos custo total",
+        ],
+        [
+          "Custo total por litro",
+          value(t.totalPerLiter),
+          "R$/L",
+          "Custo total dividido pela produção registrada",
+        ],
+        [
+          "Preço mínimo",
+          value(t.minimum),
+          "R$/L",
+          "Custo total dividido pelos litros comercializáveis, sem outras receitas",
+        ],
+        [
+          "Ponto de equilíbrio",
+          value(t.breakEven),
+          "L",
+          "Custo total dividido pelo preço médio ponderado das entregas, com custos constantes",
         ],
         ["Produção", t.liters, "L", "Litros produzidos, incluindo descarte"],
         [
@@ -604,6 +703,37 @@ export function makeReport(
         ],
       ],
     );
+    for (const annual of [false, true]) {
+      const history = costHistory(f, start, end, annual);
+      if (history.length > 1)
+        add(
+          annual ? "Evolução anual" : "Evolução mensal",
+          [
+            "De",
+            "Até",
+            "Produção (L)",
+            "Receita (R$)",
+            "COE (R$)",
+            "COT (R$)",
+            "Total (R$)",
+            "Resultado (R$)",
+            "Caixa (R$)",
+            "Custo total (R$/L)",
+          ],
+          history.map((t) => [
+            dateBR(t.from),
+            dateBR(t.until),
+            t.liters,
+            t.revenue,
+            t.coe,
+            t.cot,
+            t.total,
+            t.profit,
+            t.cash,
+            value(t.unit),
+          ]),
+        );
+    }
   }
   const filters = [
     example ? "Dados de exemplo" : "",

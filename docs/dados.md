@@ -30,6 +30,7 @@ erDiagram
     animals ||--o{ milk_records : ordenha
     farms ||--o{ milk_deliveries : entrega
     farms ||--o{ financial_entries : lanca
+    farms ||--o{ assets : deprecia
     farms ||--o{ inventory_items : armazena
     inventory_items ||--o{ inventory_movements : movimenta
     diets ||--|{ diet_items : contem

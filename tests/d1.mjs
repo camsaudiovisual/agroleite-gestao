@@ -131,7 +131,17 @@ try {
   record("tarefa", { title: "Ordenhar", date });
   record("concluir", { done: 1 }, { item: farm.tasks[0].id });
   record("venda", { liters: 14, price: 2.5, party: "Cooperativa", date });
+  record("ativo", {
+    kind: "Máquina",
+    name: "Trator",
+    value: 6000,
+    residual: 1500,
+    months: 96,
+    rate: 4,
+    date,
+  });
   const done = await synchronize(data, send);
+  assert.equal(done.farms[0].assets[0].acquisition, 6000);
   assert.equal(done.cloud.pending.length, 0);
   assert.equal(done.farms[0].milk.length, 1);
   assert.equal(done.farms[0].tasks[0].done, true);
@@ -140,7 +150,7 @@ try {
   assert.equal(second.farms[0].finance.length, 2);
   assert.equal(
     (await db.prepare("SELECT count(*) AS n FROM audit_logs").first()).n,
-    10,
+    11,
   );
   const own = (await send("assinatura")).subscription;
   assert.equal(own.animals, 1);
@@ -169,7 +179,7 @@ try {
     0,
   );
   console.log(
-    "OK D1 local no workerd, 10 operações repetidas, 10 recibos, 1 ordenha, 1 compra, 1 venda e 1 pagamento de assinatura",
+    "OK D1 local no workerd, 11 operações repetidas, 11 recibos, 1 bem, 1 ordenha, 1 compra, 1 venda e 1 pagamento de assinatura",
   );
 } finally {
   await mf.dispose();

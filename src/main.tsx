@@ -66,6 +66,7 @@ const gated = new Set([
   "tarefa",
   "piquete",
   "dinheiro",
+  "ativo",
   "insumo",
   "movimento",
   "dieta",
@@ -336,9 +337,9 @@ function App({
           <div className="section">Fazenda</div>
           <Links items={nav.slice(1, 8)} current={page} />
           <div className="section">Gestão</div>
-          <Links items={nav.slice(8, 11)} current={page} />
+          <Links items={nav.slice(8, 12)} current={page} />
           <div className="section">Conta</div>
-          <Links items={nav.slice(11)} current={page} />
+          <Links items={nav.slice(12)} current={page} />
         </nav>
         <div className="side-footer">
           {example ? (

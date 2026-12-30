@@ -1,7 +1,9 @@
+import { assetKinds, economicCategories, maturity } from "./economics.ts";
 import { CivilDate } from "./CivilDate.tsx";
 import { useState, type ReactNode, type FormEvent } from "react";
 import {
   day,
+  offsetDay,
   nowLocal,
   active,
   dairy,
@@ -382,6 +384,93 @@ function AnimalFields({ existing }: { existing?: Animal }) {
     </>
   );
 }
+function AssetFields() {
+  const { f } = useFarm();
+  const [kind, choose] = useState(assetKinds[0]),
+    [investment, link] = useState("");
+  const choices = f.finance.filter(
+    (e) =>
+      e.type === "Investimento" && !f.assets.some((a) => a.investment === e.id),
+  );
+  const purchase = choices.find((e) => e.id === investment);
+  return (
+    <>
+      <Field
+        name="kind"
+        label="Tipo de bem"
+        options={assetKinds}
+        onChange={choose}
+      />
+      <Field name="name" label="Identificação do bem" required />
+      {kind === "Animal produtivo" && <AnimalSelect />}
+      <Field
+        full
+        name="investment"
+        label="Investimento vinculado"
+        value={investment}
+        onChange={link}
+        options={[
+          ["", "Informar valor sem movimentar o caixa"],
+          ...choices.map(
+            (e) =>
+              [e.id, e.description + " · " + brl(e.amount)] as [string, string],
+          ),
+        ]}
+      />
+      {purchase ? (
+        <p className="hint full">
+          Base de {brl(purchase.amount)}. O lançamento original será preservado.
+        </p>
+      ) : (
+        <Field
+          name="value"
+          label="Valor inicial (R$)"
+          type="number"
+          min="0.01"
+          step="0.01"
+          required
+        />
+      )}
+      <Field
+        name="residual"
+        label="Valor residual (R$)"
+        type="number"
+        step="0.01"
+        required
+      />
+      <Field
+        name="months"
+        label="Vida útil (meses)"
+        type="number"
+        min="1"
+        max="1200"
+        step="1"
+        required
+      />
+      <Field
+        name="rate"
+        label="Remuneração anual (%)"
+        type="number"
+        step="0.01"
+        max="100"
+        value="0"
+        required
+      />
+      <Field
+        name="date"
+        label="Entrada em uso"
+        type="date"
+        max={day()}
+        value={day()}
+        required
+      />
+      <p className="hint full">
+        A depreciação é linear. A taxa remunera o capital médio. Deixe zero se
+        lançar esse custo à parte. O cadastro não gera pagamento.
+      </p>
+    </>
+  );
+}
 function Payment() {
   const [pending, setPending] = useState(false);
   return (
@@ -757,6 +846,32 @@ export function EntryForm({ modal }: { modal: Modal }) {
                 ))}
               </>
             )}
+            {k === "ativo" && <AssetFields />}
+            {k === "encerrarAtivo" && (() => {
+              const target = f.assets.find((a) => a.id === modal.item);
+              const limit = target
+                ? offsetDay(maturity(target.date, target.months), -1)
+                : day();
+              const cap = limit < day() ? limit : day();
+              return (
+                <>
+                  <p className="hint full">
+                    {target?.name} deixa de gerar custos a partir da data
+                    escolhida. O histórico fica preservado.
+                  </p>
+                  <Field
+                    name="date"
+                    type="date"
+                    label="Primeiro dia fora de uso"
+                    required
+                    min={target?.date}
+                    max={cap}
+                    value={cap}
+                  />
+                  <Field name="notes" label="Justificativa" required full />
+                </>
+              );
+            })()}
             {k === "dinheiro" && (
               <>
                 <Field
@@ -774,7 +889,20 @@ export function EntryForm({ modal }: { modal: Modal }) {
                   required
                 />
                 <Field name="description" label="Descrição" required />
-                <Field name="category" label="Categoria" required />
+                <Field
+                  name="category"
+                  label="Categoria"
+                  required
+                  options={
+                    ftype === "Custo econômico" ? economicCategories : undefined
+                  }
+                />
+                {ftype === "Custo econômico" && (
+                  <p className="hint full">
+                    Custos sem desembolso. Não repita depreciação nem
+                    remuneração já calculada nos bens.
+                  </p>
+                )}
                 <Field name="center" label="Centro de custo" />
                 <Field name="party" label="Cliente ou fornecedor" />
                 <AnimalSelect optional />

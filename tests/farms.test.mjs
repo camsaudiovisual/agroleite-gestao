@@ -360,3 +360,91 @@ test("Uma organização previamente provisionada não precisa ter o id do seu do
     org,
   );
 });
+test("Ativos restritos por fazenda e perfil. A baixa do animal encerra a apropriação", async (t) => {
+  const { db, data, b, push, get, create } = await start(t);
+  await push("animal", cowFields);
+  const f = await get(),
+    animal = f.animals[0].id;
+  db.prepare(
+    "INSERT INTO memberships(farm_id,user_id,role) VALUES(?,?,'employee')",
+  ).run(data.active, b.user.id);
+  const fields = {
+    date,
+    kind: "Animal produtivo",
+    name: "Matriz de teste",
+    value: "3399",
+    months: "60",
+    residual: "900",
+    rate: "8",
+    animal,
+  };
+  await push("ativo", fields);
+  assert.equal((await get()).assets[0].acquisition, 3399);
+  assert.deepEqual((await get(b)).assets, []);
+  assert.doesNotMatch(JSON.stringify(await get(b)), /Matriz de teste/);
+  await push(
+    "baixa",
+    { status: "Vendido", date: day(), notes: "Venda da matriz" },
+    { animal },
+  );
+  const current = await get();
+  assert.equal(current.assets[0].retired, day());
+  assert.equal(current.assets[0].reason, "Venda da matriz");
+  const c = create("ativo", { ...fields, animal: "", kind: "Máquina" });
+  assert.equal((await b.request("sincronizar", c)).status, 403);
+  assert.equal((await get()).assets.length, 1);
+  assert.throws(() => db.exec("DELETE FROM assets"), /ativo_imutavel/);
+  assert.throws(
+    () => db.exec("UPDATE assets SET acquisition=9999"),
+    /ativo_base_imutavel/,
+  );
+  assert.throws(
+    () => db.exec("UPDATE assets SET retired='',reason=''"),
+    /ativo_encerramento_imutavel/,
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare("UPDATE assets SET retired=?,reason='Adiamento'")
+        .run(offsetDay(day(), 1)),
+    /ativo_encerramento_imutavel/,
+  );
+});
+test("SQLite protege investimento vinculado e permite quitação posterior", async (t) => {
+  const { db, push, get } = await start(t);
+  await push("dinheiro", {
+    date,
+    ftype: "Investimento",
+    category: "Equipamento",
+    description: "Resfriador",
+    value: "4500",
+    pending: "on",
+    due: day(),
+  });
+  const investment = (await get()).finance[0].id;
+  await push("ativo", {
+    date,
+    kind: "Equipamento",
+    name: "Resfriador",
+    investment,
+    months: "24",
+    residual: "500",
+    rate: "6",
+  });
+  assert.throws(
+    () =>
+      db
+        .prepare("UPDATE financial_entries SET amount=5000 WHERE id=?")
+        .run(investment),
+    /investimento_vinculado/,
+  );
+  assert.throws(
+    () =>
+      db
+        .prepare("UPDATE financial_entries SET type='Despesa' WHERE id=?")
+        .run(investment),
+    /investimento_vinculado/,
+  );
+  await push("quitar", { date: day(), method: "Pix" }, { item: investment });
+  assert.equal((await get()).finance[0].paid, day());
+});
